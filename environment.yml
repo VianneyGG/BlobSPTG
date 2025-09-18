@@ -1,0 +1,13 @@
+name: BlobSPTG
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - numpy
+  - scipy
+  - networkx
+  - matplotlib
+  - tqdm
+  - pip
+  - pip:
+      - -e .

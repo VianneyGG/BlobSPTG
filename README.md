@@ -58,7 +58,24 @@ After calculating pressures (setting the sink node pressure to zero), fluxes and
 ![Physarum Solver Algorithm](/media/algo.png)
 
 ## Installation
-Run with python3 the script `gui.py` to launch the GUI.
+Vous pouvez utiliser Conda ou `pip`.
+
+- Avec Conda (recommandé):
+  1. Créez l'environnement et activez-le:
+	  - `conda env create -f environment.yml`
+	  - `conda activate BlobSPTG`
+  2. Installez le paquet en mode éditable (si nécessaire):
+	  - `pip install -e .`
+
+- Avec pip uniquement:
+  1. Assurez-vous d'avoir Python 3.9+ installé et accessible dans votre terminal.
+  2. Installez les dépendances:
+	  - `pip install -r requirements.txt`
+  3. Installez le paquet en mode éditable (facultatif):
+	  - `pip install -e .`
+
+Ensuite, lancez l'interface graphique:
+- `python gui.py`
 
 ### Dependencies
 This project requires the following Python packages:
@@ -66,6 +83,68 @@ This project requires the following Python packages:
 *   SciPy (for the `scipy.sparse` module)
 *   NetworkX (optional, for graph manipulation)
 *   Matplotlib (optional, for visualization)
+*   tqdm (optional, for progress bars in multi-process mode)
+
+### Structure du projet
+
+```
+BlobSPTG/
+├─ blobstpg/
+│  ├─ algorithms/
+│  │  ├─ __init__.py
+│  │  ├─ ms3_po.py
+│  │  └─ ms3_po_mt.py
+│  ├─ core/
+│  │  ├─ __init__.py
+│  │  ├─ initialization.py
+│  │  ├─ pressure.py
+│  │  ├─ sink.py
+│  │  ├─ tools.py
+│  │  └─ update.py
+│  └─ __init__.py
+├─ gui.py
+├─ requirements.txt
+├─ environment.yml
+├─ pyproject.toml
+├─ tests/
+└─ media/
+```
+
+Tous les algorithmes et fonctions sont désormais sous le package `blobstpg`. Les anciens modules ont été retirés pour éviter les duplications.
+
+---
+
+## GUI: Interface Graphique
+
+L'application fournit une interface pour dessiner une grille de points, sélectionner des nœuds terminaux, et lancer le solveur Blob. Quelques captures:
+
+- Vue simple:
+
+	![Simple GUI](/media/simple_gui.png)
+
+- Graph en cours d'exécution (exemple):
+
+	![Graph GUI](/media/graph_gui.png)
+
+- Contrôles de l'interface:
+
+	![GUI Controls](/media/blob_gui.png)
+
+### Utilisation
+
+1. Lancez `python gui.py`.
+2. À gauche, utilisez les contrôles:
+	 - `Grid Size`: taille de la grille (nombre d'intersections par dimension).
+	 - `Connection Radius`: rayon de connexion entre nœuds voisins (contrôle la densité d'arêtes).
+	 - `Random Nodes` puis `Generate Random`: génère aléatoirement des nœuds sur la grille.
+	 - `Fill Grid`: remplit toutes les intersections comme nœuds.
+	 - `Run Blob`: ouvre une fenêtre de configuration (itérations, paramètres α, μ, δ, ε, etc.) et lance le solveur.
+3. Cliquez dans la grille pour ajouter/retirer des nœuds; Shift+clic (si prévu) peut marquer des terminaux selon la configuration interne.
+4. La progression s’affiche par « Step: » et le graphe est mis à jour périodiquement.
+
+Conseils:
+- Réduisez `K` pour des essais rapides; augmentez `M` et utilisez `MS3_PO_MT` pour de meilleures solutions si votre machine a plusieurs cœurs.
+- `modeRenfo="vieillesse"` intensifie la décroissance des arêtes peu utilisées, ce qui accélère la convergence visuelle.
 
 ### Code Structure
 
@@ -79,4 +158,4 @@ The code is organized into several modules in the `Fonctions` folder:
 - `Outils.py`: Contains utility functions, including the conversion from NetworkX graphs to NumPy arrays (deprecated, replaced by `Tools.py`).
 
 
-The files `MS3_PO.py` and `MS3_PO_MT.py` implement the main algorithms for solving the Steiner tree problem using the Physarum Solver approach. The `gui.py` file provides a graphical user interface for interacting with the solver.
+Les fichiers `blobstpg/algorithms/ms3_po.py` et `blobstpg/algorithms/ms3_po_mt.py` implémentent les algorithmes principaux. Le fichier `gui.py` fournit l'interface graphique.

@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blobstpg"
+version = "0.1.0"
+description = "Physarum/Blob-based Steiner Tree solver with GUI"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{ name = "VianneyGG" }]
+dependencies = [
+  "numpy>=1.22",
+  "scipy>=1.8",
+  "networkx>=2.8",
+  "matplotlib>=3.5",
+  "tqdm>=4.64",
+]
+
+[tool.setuptools]
+packages = ["blobstpg", "blobstpg.core", "blobstpg.algorithms"]
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blobstpg"
+version = "0.1.0"
+description = "Physarum/Blob-based Steiner Tree solver with GUI"
+authors = [{ name = "VianneyGG" }]
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+  "numpy>=1.22",
+  "scipy>=1.8",
+  "networkx>=2.8",
+  "matplotlib>=3.5",
+  "tqdm>=4.64",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["blobstpg*"]
+exclude = ["tests*"]

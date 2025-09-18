@@ -14,13 +14,11 @@ from tkinter import Toplevel # Import Toplevel for the pop-up window
 import time # Import time for potential small delays if needed
 
 # --- Import Blob algorithm and helpers ---
-# Ensure Blobv3.py and the Fonctions directory are in the Python path
 try:
-    from MS3_PO import MS3_PO
-    from MS3_PO_MT import MS3_PO_MT# Updated import
-    from Fonctions.Tools import nx2np
-except ImportError as e:
-    messagebox.showerror("Import Error", f"Could not import Blob algorithm components: {e}\nMake sure Blobv3.py and Fonctions directory are accessible.")
+    from blobstpg.algorithms import MS3_PO, MS3_PO_MT
+    from blobstpg.core.tools import nx2np
+except Exception as e:
+    messagebox.showerror("Import Error", f"Could not import Blob components: {e}\nMake sure the package is installed or the workspace is on PYTHONPATH.")
 
 # Reference values for scaling
 DEFAULT_GRID_SIZE = 10
@@ -99,7 +97,7 @@ class GraphGUI:
         self.blob_running = False # Flag to indicate if Blob is running
         self.current_index_to_coord = {} # To map indices back in step checker
         self.current_np_graph = None # To store original graph weights during blob run
-        num_workers = os.cpu_count() or 1 # Default to 1 if cpu_count returns None or 0
+        num_workers = os.cpu_count()-8 or 1 # Default to 1 if cpu_count returns None or 0
         print(f"Using {num_workers} workers for thread pool.")
         self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) # Thread pool
 

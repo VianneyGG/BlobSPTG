@@ -1,7 +1,7 @@
 import os
 import numpy as np
 import pandas as pd
-from MS3_PO_MT import MS3_PO_MT
+from blobstpg.algorithms import MS3_PO_MT
 import networkx as nx
 
 # Helper to parse a steinX.txt file
