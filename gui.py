@@ -97,7 +97,8 @@ class GraphGUI:
         self.blob_running = False # Flag to indicate if Blob is running
         self.current_index_to_coord = {} # To map indices back in step checker
         self.current_np_graph = None # To store original graph weights during blob run
-        num_workers = os.cpu_count()-8 or 1 # Default to 1 if cpu_count returns None or 0
+        cpu_count = max(os.cpu_count(), os.cpu_count()-8) or 1
+        num_workers = max(1, cpu_count - 1)
         print(f"Using {num_workers} workers for thread pool.")
         self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) # Thread pool
 

@@ -1,161 +1,155 @@
-# Steiner Tree  Sovler by Blob simulation
+<div align="center">
 
-## Steiner Tree Problem in Graphs (STPG)
-The Steiner tree problem in Graph : Given a non-directed connected graph with non negative weighted edges composed of G vertices, and a subset T (terminals) of these vertices, find a tree of minimum weight that contains all terminal vertices but may include additional vertices.
+# 🦠 BlobSPTG
+### A Physarum-inspired Steiner Tree Solver & Visualization Tool
 
-### Example :
-![Steiner Tree Example](/media/Graph_Example.PNG)
+[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Status](https://img.shields.io/badge/status-Active-success.svg)]()
 
-This graph shows an optimal solution for the Steiner tree problem, with v1, v2, v3 and v5 as terminal nodes
+<br />
 
-## The Blob (Physarium Polycephalum)
-![US roads by a blob](/media/Blob_map.jpg)
-The Blob is a single-celled organism that can solve complex problems such as finding the shortest path in a maze or optimizing networks. It has been used as a model for studying decision-making processes and network optimization.
+<img src="media/Animation.gif" alt="BlobSPTG Animation" width="600">
 
-## Blob Simulation for Steiner Tree Problem
-in this project, we simulate the Blob's behavior to solve the Steiner tree problem in graphs. The Blob's growth and movement are modeled to find an optimal Steiner tree by simulating its exploration of the graph.
+<br />
 
----
+<p align="center">
+  <b>BlobSPTG</b> is an interactive Python application that visualizes a bio-inspired algorithm for solving the <b>Steiner Tree Problem</b> on graphs. 
+  <br />
+  Inspired by the nutrient transport networks of the slime mold <i>Physarum polycephalum</i>, this tool simulates pressure and conductivity dynamics to find optimal connections between terminal nodes.
+</p>
 
-## Physarum Solver: Principle and Mathematical Model
-
-In the Physarum Solver, the graph is modeled as a network where each edge carries a protoplasmic flux. For the shortest path problem, two terminals represent nutrient sources for *Physarum polycephalum*: one as the source node and the other as the sink node. Protoplasmic flux enters the graph at the source and exits at the sink. Each vertex has an associated pressure, and the flux $ Q_{ij} $ through edge $(i, j)$ is proportional to the pressure difference between its endpoints, following the Hagen-Poiseuille equation:
-
-$ Q_{ij} = D_{ij} / c_{ij} \cdot (p_i - p_j) $
-$ D_{ij} = \frac{\pi r_{ij}^4}{8\xi} $ (1)
-
-where:
-- $ D_{ij} $ is the edge conductivity,
-- $ c_{ij} $ is the edge length,
-- $ p_i, p_j $ are the pressures at vertices $ i $ and $ j $,
-- $ r_{ij} $ is the edge radius,
-- $ \xi $ is the viscosity coefficient.
-
-The conductivity update equation describes how the tube thickness (and thus conductivity) evolves:
-
-$ \frac{d}{dt} D_{ij} = \alpha |Q_{ij}| - \mu D_{ij} $  (8)
-
-where $ \alpha $ and $ \mu $ are positive constants. This means conductivities increase on edges with higher flux, reflecting the biological mechanism where Physarum's tubes thicken with increased flow.
-
-To update conductivities, pressures are first computed by enforcing conservation of flux at each vertex, leading to the network Poisson equation:
-
-$ \sum_{i \in V(j)} D_{ij} / c_{ij} \cdot (p_i - p_j) =
-\begin{cases}
--I_0, & j = \text{source} \\
-+I_0, & j = \text{sink} \\
-0, & \text{otherwise}
-\end{cases}
-$  (6)
-
-where $ V(j) $ is the set of neighbors of $ j $, and $ I_0 $ is the total flux.
-To ch
-
-
-After calculating pressures (setting the sink node pressure to zero), fluxes and conductivities are updated iteratively. Edges with conductivity below a threshold $ \varepsilon $ are pruned. For the shortest path problem, this process converges to the unique shortest path. However, the standard Physarum Solver only handles two terminals; solving the Steiner Tree Problem (STPG) with multiple terminals requires new algorithmic adaptations.
-
-## The algorithm
-
-![Physarum Solver Algorithm](/media/algo.png)
-
-## Installation
-Vous pouvez utiliser Conda ou `pip`.
-
-- Avec Conda (recommandé):
-  1. Créez l'environnement et activez-le:
-	  - `conda env create -f environment.yml`
-	  - `conda activate BlobSPTG`
-  2. Installez le paquet en mode éditable (si nécessaire):
-	  - `pip install -e .`
-
-- Avec pip uniquement:
-  1. Assurez-vous d'avoir Python 3.9+ installé et accessible dans votre terminal.
-  2. Installez les dépendances:
-	  - `pip install -r requirements.txt`
-  3. Installez le paquet en mode éditable (facultatif):
-	  - `pip install -e .`
-
-Ensuite, lancez l'interface graphique:
-- `python gui.py`
-
-### Dependencies
-This project requires the following Python packages:
-*   NumPy (for numerical operations)
-*   SciPy (for the `scipy.sparse` module)
-*   NetworkX (optional, for graph manipulation)
-*   Matplotlib (optional, for visualization)
-*   tqdm (optional, for progress bars in multi-process mode)
-
-### Structure du projet
-
-```
-BlobSPTG/
-├─ blobstpg/
-│  ├─ algorithms/
-│  │  ├─ __init__.py
-│  │  ├─ ms3_po.py
-│  │  └─ ms3_po_mt.py
-│  ├─ core/
-│  │  ├─ __init__.py
-│  │  ├─ initialization.py
-│  │  ├─ pressure.py
-│  │  ├─ sink.py
-│  │  ├─ tools.py
-│  │  └─ update.py
-│  └─ __init__.py
-├─ gui.py
-├─ requirements.txt
-├─ environment.yml
-├─ pyproject.toml
-├─ tests/
-└─ media/
-```
-
-Tous les algorithmes et fonctions sont désormais sous le package `blobstpg`. Les anciens modules ont été retirés pour éviter les duplications.
+</div>
 
 ---
 
-## GUI: Interface Graphique
+## 📖 Table of Contents
 
-L'application fournit une interface pour dessiner une grille de points, sélectionner des nœuds terminaux, et lancer le solveur Blob. Quelques captures:
+- [Overview](#-overview)
+- [Features](#-features)
+- [Installation](#-installation)
+- [Usage](#-usage)
+- [The Algorithm](#-the-algorithm)
+- [Configuration](#-configuration)
+- [Contributing](#-contributing)
 
-- Vue simple:
+---
 
-	![Simple GUI](/media/simple_gui.png)
+## 🧐 Overview
 
-- Graph en cours d'exécution (exemple):
+The **Steiner Tree Problem** asks for the shortest network connecting a specific set of "terminal" nodes within a graph. It is a classic NP-hard problem with applications in VLSI design, network routing, and phylogenetics.
 
-	![Graph GUI](/media/graph_gui.png)
+**BlobSPTG** provides a graphical interface to:
+1.  **Construct** grid-based graphs interactively.
+2.  **Define** terminal nodes (the points you want to connect).
+3.  **Simulate** the "Blob" algorithm in real-time.
+4.  **Visualize** the emergence of the Steiner Tree as the "slime mold" optimizes its flow.
 
-- Contrôles de l'interface:
+---
 
-	![GUI Controls](/media/blob_gui.png)
+## ✨ Features
 
-### Utilisation
+*   **Interactive Grid Interface**: Click to add/remove nodes and toggle terminals (red nodes).
+*   **Real-time Visualization**: Watch the algorithm evolve step-by-step as edges thicken and fade.
+*   **Random Graph Generation**: Quickly generate random node distributions to test the algorithm.
+*   **Multithreading Support**: Run simulations efficiently using Python's `concurrent.futures`.
+*   **Customizable Parameters**: Tweak simulation steps (M), evolution cycles (K), and display modes.
+*   **MST Post-processing**: Includes a Minimum Spanning Tree refinement step for the final result.
 
-1. Lancez `python gui.py`.
-2. À gauche, utilisez les contrôles:
-	 - `Grid Size`: taille de la grille (nombre d'intersections par dimension).
-	 - `Connection Radius`: rayon de connexion entre nœuds voisins (contrôle la densité d'arêtes).
-	 - `Random Nodes` puis `Generate Random`: génère aléatoirement des nœuds sur la grille.
-	 - `Fill Grid`: remplit toutes les intersections comme nœuds.
-	 - `Run Blob`: ouvre une fenêtre de configuration (itérations, paramètres α, μ, δ, ε, etc.) et lance le solveur.
-3. Cliquez dans la grille pour ajouter/retirer des nœuds; Shift+clic (si prévu) peut marquer des terminaux selon la configuration interne.
-4. La progression s’affiche par « Step: » et le graphe est mis à jour périodiquement.
+---
 
-Conseils:
-- Réduisez `K` pour des essais rapides; augmentez `M` et utilisez `MS3_PO_MT` pour de meilleures solutions si votre machine a plusieurs cœurs.
-- `modeRenfo="vieillesse"` intensifie la décroissance des arêtes peu utilisées, ce qui accélère la convergence visuelle.
+## 🚀 Installation
 
-### Code Structure
+### Prerequisites
 
-The code is organized into several modules in the `Fonctions` folder:
+*   Python 3.8 or higher
+*   `pip` or `conda`
 
-- `Initialisation.py`: Contains functions for initializing the graph and parameters.
-- `Sink.py`: Contains functions for selecting the sink node.
-- `Pression.py`: Contains functions for calculating new pressures based on the current state of the graph.
-- `Update.py`: Contains functions for updating the graph based on the current pressures and fluxes.
-- `Tools.py`: Contains utility functions, including the conversion from NetworkX graphs to NumPy arrays.
-- `Outils.py`: Contains utility functions, including the conversion from NetworkX graphs to NumPy arrays (deprecated, replaced by `Tools.py`).
+### Steps
 
+1.  **Clone the repository**
+    ```bash
+    git clone https://github.com/VianneyGG/BlobSPTG.git
+    cd BlobSPTG
+    ```
 
-Les fichiers `blobstpg/algorithms/ms3_po.py` et `blobstpg/algorithms/ms3_po_mt.py` implémentent les algorithmes principaux. Le fichier `gui.py` fournit l'interface graphique.
+2.  **Install dependencies**
+    
+    Using `pip`:
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+    Or using `conda`:
+    ```bash
+    conda env create -f environment.yml
+    conda activate blobstpg
+    ```
+
+---
+
+## 🎮 Usage
+
+1.  **Launch the GUI**
+    ```bash
+    python gui.py
+    ```
+
+2.  **Build your Graph**
+    *   **Left Click** on grid intersections to add nodes.
+    *   **Click again** on a node to mark it as a **Terminal** (Red).
+    *   **Click a third time** to remove the node.
+    *   Use the **"Fill Grid"** button to create a full mesh.
+    *   Use **"Generate Random"** to create a random scattering of nodes.
+
+3.  **Run the Blob**
+    *   Ensure you have at least **2 Terminal nodes** (Red).
+    *   Click **"Run Blob"**.
+    *   Configure your simulation parameters (or leave defaults) and click **"Run"**.
+
+<div align="center">
+  <img src="media/graph_gui.png" alt="GUI Screenshot" width="700">
+</div>
+
+---
+
+## 🧠 The Algorithm
+
+The core algorithm (`MS3_PO`) mimics the biological mechanism of *Physarum polycephalum*:
+
+1.  **Initialization**: The graph edges are assigned initial conductivity values.
+2.  **Pressure Calculation**: The algorithm solves a system of linear equations (Kirchhoff's laws) to determine "pressure" at each node, treating terminals as sources/sinks.
+3.  **Conductivity Update**: Edge conductivities adapt based on the flow through them. High-flow edges widen (reinforcement), while low-flow edges wither (decay).
+4.  **Convergence**: Over many iterations (`K`), the network evolves into a structure that efficiently connects the terminals, approximating the Steiner Tree.
+
+---
+
+## ⚙️ Configuration
+
+When you click "Run Blob", you can adjust the following:
+
+| Parameter | Description | Default |
+| :--- | :--- | :--- |
+| **Simulations (M)** | Number of independent simulations to run (for statistical robustness). | `1` |
+| **Evolutions (K)** | Number of iterations for the conductivity update loop. | `500` |
+| **Execution** | Choose between `Normal` (single-threaded) or `Multithreading`. | `Normal` |
+| **Display** | `Final` shows only the result; `Steps` animates the process. | `Final` |
+| **Proba Mode** | Probability mode for sink selection (`unif` or `weighted`). | `unif` |
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome! Please feel free to submit a Pull Request.
+
+1.  Fork the project
+2.  Create your feature branch (`git checkout -b feature/AmazingFeature`)
+3.  Commit your changes (`git commit -m 'Add some AmazingFeature'`)
+4.  Push to the branch (`git push origin feature/AmazingFeature`)
+5.  Open a Pull Request
+
+---
+
+<div align="center">
+  <sub>Built with ❤️ by VianneyGG</sub>
+</div>
