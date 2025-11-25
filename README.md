@@ -45,6 +45,11 @@ The **Steiner Tree Problem** asks for the shortest network connecting a specific
 3.  **Simulate** the "Blob" algorithm in real-time.
 4.  **Visualize** the emergence of the Steiner Tree as the "slime mold" optimizes its flow.
 
+<div align="center">
+  <img src="media/Blob_map.jpg" alt="Physarum Polycephalum Map" width="500">
+  <p><i>Physarum polycephalum approximating a transport network (Biological Inspiration)</i></p>
+</div>
+
 ---
 
 ## ✨ Features
@@ -108,12 +113,17 @@ The **Steiner Tree Problem** asks for the shortest network connecting a specific
     *   Configure your simulation parameters (or leave defaults) and click **"Run"**.
 
 <div align="center">
-  <img src="media/graph_gui.png" alt="GUI Screenshot" width="700">
+  <img src="media/blob_gui.png" alt="GUI Screenshot" width="700">
 </div>
 
 ---
 
 ## 🧠 The Algorithm
+
+<div align="center">
+  <img src="media/Graph_Example.PNG" alt="Steiner Tree Problem Example" width="400">
+  <p><i>Theoretical Example: Connecting terminals (black) via Steiner points (white)</i></p>
+</div>
 
 The core algorithm (`MS3_PO`) mimics the biological mechanism of *Physarum polycephalum*:
 
@@ -121,6 +131,11 @@ The core algorithm (`MS3_PO`) mimics the biological mechanism of *Physarum polyc
 2.  **Pressure Calculation**: The algorithm solves a system of linear equations (Kirchhoff's laws) to determine "pressure" at each node, treating terminals as sources/sinks.
 3.  **Conductivity Update**: Edge conductivities adapt based on the flow through them. High-flow edges widen (reinforcement), while low-flow edges wither (decay).
 4.  **Convergence**: Over many iterations (`K`), the network evolves into a structure that efficiently connects the terminals, approximating the Steiner Tree.
+
+<div align="center">
+  <img src="media/algo.png" alt="MS3-PO Algorithm Pseudocode" width="600">
+  <p><i>Algorithm 1: Multiple Sources Single Sink Physarum Optimization (MS³-PO)</i></p>
+</div>
 
 ---
 
