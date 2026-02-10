@@ -56,9 +56,9 @@ The **Steiner Tree Problem** asks for the shortest network connecting a specific
 
 *   **Interactive Grid Interface**: Click to add/remove nodes and toggle terminals (red nodes).
 *   **Real-time Visualization**: Watch the algorithm evolve step-by-step as edges thicken and fade.
-*   **Random Graph Generation**: Quickly generate random node distributions to test the algorithm.
-*   **Multithreading Support**: Run simulations efficiently using Python's `concurrent.futures`.
-*   **Customizable Parameters**: Tweak simulation steps (M), evolution cycles (K), and display modes.
+*   **Stein Instance Support**: Load `stein*.txt` graphs for benchmarks.
+*   **Multithreading Support**: Run simulations via `MS3_PO_MT` (replay visualization).
+*   **Customizable Parameters**: Tweak `M`, `K`, `modeProba`, and `modeRenfo` inside the GUI.
 *   **MST Post-processing**: Includes a Minimum Spanning Tree refinement step for the final result.
 
 ---
@@ -85,6 +85,16 @@ The **Steiner Tree Problem** asks for the shortest network connecting a specific
     pip install -r requirements.txt
     ```
 
+    Or install in editable mode:
+    ```bash
+    pip install -e .
+    ```
+
+    Benchmarks (optional):
+    ```bash
+    pip install -e .[bench]
+    ```
+
     Or using `conda`:
     ```bash
     conda env create -f environment.yml
@@ -100,17 +110,23 @@ The **Steiner Tree Problem** asks for the shortest network connecting a specific
     python gui.py
     ```
 
+  Or directly:
+  ```bash
+  python -m blobstpg.gui_pygame
+  ```
+
 2.  **Build your Graph**
-    *   **Left Click** on grid intersections to add nodes.
-    *   **Click again** on a node to mark it as a **Terminal** (Red).
-    *   **Click a third time** to remove the node.
-    *   Use the **"Fill Grid"** button to create a full mesh.
-    *   Use **"Generate Random"** to create a random scattering of nodes.
+  *   **Left Click** on grid intersections to add nodes.
+  *   **Left Click again** on a node to mark it as a **Terminal** (red).
+  *   **Left Click a third time** to remove the node.
+  *   **Right Click** toggles terminal <-> node quickly.
 
 3.  **Run the Blob**
-    *   Ensure you have at least **2 Terminal nodes** (Red).
-    *   Click **"Run Blob"**.
-    *   Configure your simulation parameters (or leave defaults) and click **"Run"**.
+  *   Ensure you have at least **2 Terminal nodes** (red).
+  *   Press **R** to run `MS3_PO` or **T** to run `MS3_PO_MT`.
+  *   Use **Tab** to select a field and **Up/Down** to edit `M`/`K`.
+  *   Use **Left/Right** to cycle `modeProba` and `modeRenfo`.
+  *   Press **L** to load the `stein*.txt` path in config, or **G** to return to grid mode.
 
 <div align="center">
   <img src="media/blob_gui.png" alt="GUI Screenshot" width="700">
@@ -141,14 +157,14 @@ The core algorithm (`MS3_PO`) mimics the biological mechanism of *Physarum polyc
 
 ## ⚙️ Configuration
 
-When you click "Run Blob", you can adjust the following:
+Inside the GUI, you can adjust the following:
 
 | Parameter | Description | Default |
 | :--- | :--- | :--- |
 | **Simulations (M)** | Number of independent simulations to run (for statistical robustness). | `1` |
 | **Evolutions (K)** | Number of iterations for the conductivity update loop. | `500` |
-| **Execution** | Choose between `Normal` (single-threaded) or `Multithreading`. | `Normal` |
-| **Display** | `Final` shows only the result; `Steps` animates the process. | `Final` |
+| **Execution** | Choose `MS3_PO` (R) or `MS3_PO_MT` (T). | `MS3_PO` |
+| **Display** | Step-by-step playback via the callback. | `Steps` |
 | **Proba Mode** | Probability mode for sink selection (`unif` or `weighted`). | `unif` |
 
 ---

@@ -1,9 +1,5 @@
 numpy>=1.22
 scipy>=1.8
 networkx>=2.8
-matplotlib>=3.5
+pygame>=2.5
 tqdm>=4.64
-networkx
-numpy
-matplotlib
-concurrent.futures

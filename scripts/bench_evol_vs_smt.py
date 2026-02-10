@@ -42,9 +42,9 @@ SMT = {
               11: 34.0, 12: 67.0, 13: 1280.0, 14: 1732.0, 15: 2784.0, 16: 15.0, 17: 25.0, 18: 564.0, 19: 758.0, 20: 1342.0}
 }
 
-def tests (M:int, K:int, alpha=0.15, mu=1, delta=0.1, S=3, evol=False, modeRenfo='vieillesse', modeProba='weighted'):
+def run_bench(M: int, K: int, alpha=0.15, mu=1, delta=0.1, S=3, evol=False, modeRenfo='vieillesse', modeProba='weighted'):
     results = []
-    test_folder = os.path.join(os.path.dirname(__file__), 'tests')
+    test_folder = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'tests'))
     # Loop through X in 'b' to 'e' and Y in 1 to 20 (to 18 for 'b')
     for X in ['b','e']:
         max_Y = 18 if X == 'b' else 20
@@ -85,4 +85,8 @@ def tests (M:int, K:int, alpha=0.15, mu=1, delta=0.1, S=3, evol=False, modeRenfo
                 print(f"Error processing {fname}: {e}")
         # Save results to CSV
         pd.DataFrame(results).to_csv('evol_vs_smt_results_on_b_instance.csv', index=False)
-        print("Results saved to evol_vs_smt_results.csv")
+        print("Results saved to evol_vs_smt_results_on_b_instance.csv")
+
+
+if __name__ == "__main__":
+    run_bench(M=20, K=500)
