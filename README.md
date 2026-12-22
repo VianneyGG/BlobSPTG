@@ -1,186 +1,123 @@
-<div align="center">
+# BlobSPTG
 
-# 🦠 BlobSPTG
-### A Physarum-inspired Steiner Tree Solver & Visualization Tool
+**A slime mould that draws short networks: a flow model of *Physarum polycephalum* applied to the Steiner tree problem, playable in the browser and measured against classical algorithms.**
 
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-Active-success.svg)]()
+<p align="center"><img src="media/growth.gif" alt="Yellow tubes cover a graph, then all die except a tree that joins the seven orange terminals." width="560"></p>
 
-<br />
+Given a graph and a few *terminals*, the Steiner tree problem asks for the cheapest tree that joins them, through any other nodes. It is NP-hard. The mould approaches it with a simple physical rule: tubes that carry flow widen, the others die.
 
-<img src="media/Animation.gif" alt="BlobSPTG Animation" width="600">
+- **Play with it:** open [`index.html`](index.html) in a browser (no build step, no server). Draw a graph, let the mould grow, compare with the exact optimum.
+- **See the measurements:** [`notebooks/analysis.ipynb`](notebooks/analysis.ipynb) draws every figure from the tables in `docs/data/`.
 
-<br />
+## Results
+
+*Gap* is the extra cost over the published optimum, on the OR-Library graphs: series B (18 graphs, 50 to 100 nodes) and C (20 graphs, 500 nodes).
+
+- **One simulation ends 9.2% above the optimum on series B, and 3.0% with the final step added here.** The best of 20 is at 1.0%.
+- **Classical algorithms do better, in less time.** The shortest-path heuristic of 1980 is at 0.5% on B in 0.02 s, where the mould is at 1.0% in 2 s. On C it is 1.6% against 6.7%.
+- **The mould is weakest on dense graphs with many terminals**: 11 to 13% above the optimum on C graphs with 12,500 edges and 83 terminals or more.
 
 <p align="center">
-  <b>BlobSPTG</b> is an interactive Python application that visualizes a bio-inspired algorithm for solving the <b>Steiner Tree Problem</b> on graphs. 
-  <br />
-  Inspired by the nutrient transport networks of the slime mold <i>Physarum polycephalum</i>, this tool simulates pressure and conductivity dynamics to find optimal connections between terminal nodes.
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/convergence_dark.svg">
+    <img src="assets/convergence.svg" alt="Mean gap to the optimum against the number of simulations. The mould alone goes from 9.2% with one simulation to 2.4% with fifty; with the final step, from 3.0% to 0.8%." width="700">
+  </picture>
 </p>
 
-</div>
+## The algorithm
 
----
+MS³-PO, *multiple sources, single sink Physarum optimisation*, comes from [Sun (2019)](https://arxiv.org/abs/1903.08926). Every edge is a tube of width `D` and length `c`. At each step:
 
-## 📖 Table of Contents
+1. draw one terminal as the sink; every other terminal injects one unit of flow;
+2. solve Kirchhoff's law for the pressures `p`: one sparse linear system;
+3. compute the flow `Q = D / c * |p_u - p_v|` and update `D <- α Q + (what the tube keeps)`;
+4. cut the tubes thinner than `ε`, and those that no longer reach the terminals.
 
-- [Overview](#-overview)
-- [Features](#-features)
-- [Installation](#-installation)
-- [Usage](#-usage)
-- [The Algorithm](#-the-algorithm)
-- [Configuration](#-configuration)
-- [Contributing](#-contributing)
+After `K` steps the widest spanning tree is kept and its dead ends are pruned. The whole thing is repeated `M` times and the cheapest tree wins.
 
----
+Two things differ from the paper:
 
-## 🧐 Overview
+- **Final step** (`polish`): rebuild the cheapest tree on the nodes the mould kept. The mould picks good nodes, not always the cheapest edges between them.
+- **Ageing** (`decay="ageing"`): tubes keep part of their width at first, and less and less with time. `decay="constant"` is the rule of the paper. For one simulation, ageing is better (3.0% against 5.6% refined); over 50 simulations the two are close.
 
-The **Steiner Tree Problem** asks for the shortest network connecting a specific set of "terminal" nodes within a graph. It is a classic NP-hard problem with applications in VLSI design, network routing, and phylogenetics.
+The paper also reinforces the best tree from one round to the next. It is implemented (`rounds`, `delta`), but once the final step is on, it made no clear difference at 20 simulations.
 
-**BlobSPTG** provides a graphical interface to:
-1.  **Construct** grid-based graphs interactively.
-2.  **Define** terminal nodes (the points you want to connect).
-3.  **Simulate** the "Blob" algorithm in real-time.
-4.  **Visualize** the emergence of the Steiner Tree as the "slime mold" optimizes its flow.
+## Comparison with other algorithms
 
-<div align="center">
-  <img src="media/Blob_map.jpg" alt="Physarum Polycephalum Map" width="500">
-  <p><i>Physarum polycephalum approximating a transport network (Biological Inspiration)</i></p>
-</div>
+Everything in this figure ran on the same machine, on one thread. The mould and the local search restart for 2 seconds per graph. The code of the rivals is in [`scripts/rivals.py`](scripts/rivals.py).
 
----
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/compare_dark.svg">
+    <img src="assets/compare.svg" alt="Mean gap on the B and C instances. Kou et al.: 3.4% and 6.0%. Shortest paths: 0.5% and 1.6%. Mould: 1.0% and 6.7%. Local search: 0% and 0.5%." width="820">
+  </picture>
+</p>
 
-## ✨ Features
+| Method | Gap on B | Time on B | Gap on C | Time on C |
+|---|---:|---:|---:|---:|
+| Kou, Markowsky, Berman (1981) | 3.4% | 0.007 s | 6.0% | 0.6 s |
+| Shortest paths, Takahashi and Matsuyama (1980) | 0.5% | 0.02 s | 1.6% | 0.5 s |
+| Mould, this project | 1.0% | 2 s | 6.7% | 2.3 s |
+| Local search, restarted | 0.0% | 2 s | 0.5% | 2 s |
+| Directed cuts, exact (Wong, 1984) | proven on 18 of 18 | 0.3 s | proven on 16 of 20 | 10 s |
 
-*   **Interactive Grid Interface**: Click to add/remove nodes and toggle terminals (red nodes).
-*   **Real-time Visualization**: Watch the algorithm evolve step-by-step as edges thicken and fade.
-*   **Stein Instance Support**: Load `stein*.txt` graphs for benchmarks.
-*   **Multithreading Support**: Run simulations via `MS3_PO_MT` (replay visualization).
-*   **Customizable Parameters**: Tweak `M`, `K`, `modeProba`, and `modeRenfo` inside the GUI.
-*   **MST Post-processing**: Includes a Minimum Spanning Tree refinement step for the final result.
+The best programs of 2022-2023 are much further ahead. These are the authors' figures, on other machines; neither program was run here.
 
----
+- **Heuristic:** [Pajor, Uchoa and Werneck](https://arxiv.org/abs/1412.2787) (2014, published in 2017) report the optimum on every B graph in 0.004 s on average, and on every C graph in 0.05 s (16 iterations, tables 8 and 9).
+- **Exact:** SCIP-Jack with the reductions of [Rehfeldt and Koch](https://doi.org/10.1007/s10107-021-01757-5) (2021, in print 2023) is reported to beat the previous best solvers on many benchmark sets.
 
-## 🚀 Installation
+The paper behind MS³-PO reports 0.03% on series B, with up to a million evaluations per graph. The runs here use a few thousand steps, so the two numbers are not comparable.
 
-### Prerequisites
+## What was wrong in the first version
 
-*   Python 3.8 or higher
-*   `pip` or `conda`
+| Problem | Effect |
+|---|---|
+| Withering dead ends were pinned to the pressure of the sink | They drew flow and stayed alive: 16.9% above the optimum per simulation on B, 9.2% in the rewritten solver |
+| Parallel simulations shared one random state (Linux, up to Python 3.13) | Eight runs gave eight times the same tree |
+| The best tree was never passed to the next round | The evolution mode had no effect |
+| `MS3_PO` ignored `M` | Only one simulation was run |
 
-### Steps
+Solving on edge lists rather than dense matrices also makes a step 8 to 36 times faster.
 
-1.  **Clone the repository**
-    ```bash
-    git clone https://github.com/VianneyGG/BlobSPTG.git
-    cd BlobSPTG
-    ```
+## Use it
 
-2.  **Install dependencies**
-    
-    Using `pip`:
-    ```bash
-    pip install -r requirements.txt
-    ```
+```bash
+git clone https://github.com/VianneyGG/BlobSPTG.git
+cd BlobSPTG
+pip install -e .
+```
 
-    Or install in editable mode:
-    ```bash
-    pip install -e .
-    ```
+```python
+from blobstpg import MS3_PO, load_stein, tree_cost
 
-    Benchmarks (optional):
-    ```bash
-    pip install -e .[bench]
-    ```
+G, terminals = load_stein("data/steinb1.txt")  # cost matrix, np.inf where there is no edge
+tree = MS3_PO(G, terminals, M=20, workers=4, seed=0)
+print(tree_cost(G, tree))  # 82.0, the optimum
+```
 
-    Or using `conda`:
-    ```bash
-    conda env create -f environment.yml
-    conda activate blobstpg
-    ```
+The desktop version, in pygame:
 
----
+```bash
+pip install -e .[gui]
+python -m blobstpg.gui_pygame
+```
 
-## 🎮 Usage
+## Repo map
 
-1.  **Launch the GUI**
-    ```bash
-    python gui.py
-    ```
+```
+src/blobstpg/    solver.py (the algorithm), graph.py (graphs and files), gui_pygame.py
+index.html       the playground and the story; assets/ holds its engine, styles and figures
+notebooks/       analysis.ipynb, every figure
+scripts/         run_experiments.py (writes docs/data/), rivals.py, build_instances.py
+data/            78 graphs of the OR-Library (J. E. Beasley): series B, C, D, E
+tests/           the solver, and the browser engine against the solver
+```
 
-  Or directly:
-  ```bash
-  python -m blobstpg.gui_pygame
-  ```
+## Reproduce
 
-2.  **Build your Graph**
-  *   **Left Click** on grid intersections to add nodes.
-  *   **Left Click again** on a node to mark it as a **Terminal** (red).
-  *   **Left Click a third time** to remove the node.
-  *   **Right Click** toggles terminal <-> node quickly.
-
-3.  **Run the Blob**
-  *   Ensure you have at least **2 Terminal nodes** (red).
-  *   Press **R** to run `MS3_PO` or **T** to run `MS3_PO_MT`.
-  *   Use **Tab** to select a field and **Up/Down** to edit `M`/`K`.
-  *   Use **Left/Right** to cycle `modeProba` and `modeRenfo`.
-  *   Press **L** to load the `stein*.txt` path in config, or **G** to return to grid mode.
-
-<div align="center">
-  <img src="media/blob_gui.png" alt="GUI Screenshot" width="700">
-</div>
-
----
-
-## 🧠 The Algorithm
-
-<div align="center">
-  <img src="media/Graph_Example.PNG" alt="Steiner Tree Problem Example" width="400">
-  <p><i>Theoretical Example: Connecting terminals (black) via Steiner points (white)</i></p>
-</div>
-
-The core algorithm (`MS3_PO`) mimics the biological mechanism of *Physarum polycephalum*:
-
-1.  **Initialization**: The graph edges are assigned initial conductivity values.
-2.  **Pressure Calculation**: The algorithm solves a system of linear equations (Kirchhoff's laws) to determine "pressure" at each node, treating terminals as sources/sinks.
-3.  **Conductivity Update**: Edge conductivities adapt based on the flow through them. High-flow edges widen (reinforcement), while low-flow edges wither (decay).
-4.  **Convergence**: Over many iterations (`K`), the network evolves into a structure that efficiently connects the terminals, approximating the Steiner Tree.
-
-<div align="center">
-  <img src="media/algo.png" alt="MS3-PO Algorithm Pseudocode" width="600">
-  <p><i>Algorithm 1: Multiple Sources Single Sink Physarum Optimization (MS³-PO)</i></p>
-</div>
-
----
-
-## ⚙️ Configuration
-
-Inside the GUI, you can adjust the following:
-
-| Parameter | Description | Default |
-| :--- | :--- | :--- |
-| **Simulations (M)** | Number of independent simulations to run (for statistical robustness). | `1` |
-| **Evolutions (K)** | Number of iterations for the conductivity update loop. | `500` |
-| **Execution** | Choose `MS3_PO` (R) or `MS3_PO_MT` (T). | `MS3_PO` |
-| **Display** | Step-by-step playback via the callback. | `Steps` |
-| **Proba Mode** | Probability mode for sink selection (`unif` or `weighted`). | `unif` |
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1.  Fork the project
-2.  Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3.  Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4.  Push to the branch (`git push origin feature/AmazingFeature`)
-5.  Open a Pull Request
-
----
-
-<div align="center">
-  <sub>Built with ❤️ by VianneyGG</sub>
-</div>
+```bash
+pip install -e .[analysis,dev]
+pytest                                   # the browser tests need Node
+python scripts/run_experiments.py        # rewrites docs/data/, a few minutes on 18 cores
+jupyter nbconvert --to notebook --execute --inplace notebooks/analysis.ipynb
+```

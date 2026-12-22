@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BlobSPTG playground</title>
+<meta name="claude:search" content="Interactive playground where a slime mould (Physarum) flow model grows Steiner trees on a graph you draw, with the measured quality, speed and limits of the solver behind it. Dark dish with yellow tubes. Also known as BlobSPTG or MS3-PO.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<section class="band dish">
+  <h1>A slime mould that draws short networks</h1>
+  <p class="lede">Join the orange terminals with as little tube as possible: this is the Steiner tree problem, and it is NP-hard. <i>Physarum polycephalum</i> gets close by widening the tubes that carry flow and letting the others die. Edit the graph, then let it grow.</p>
+
+  <div class="lab">
+    <div>
+      <div class="stage">
+        <canvas id="dish" role="img" aria-label="The graph, its terminals in orange and the living tubes in yellow. The costs are given as text below."></canvas>
+      </div>
+      <p id="status" role="status"></p>
+      <dl class="costs">
+        <div><dt>Step</dt><dd id="step">–</dd></div>
+        <div><dt>Living network</dt><dd id="network">–</dd></div>
+        <div><dt>Best tree found</dt><dd id="found">–</dd></div>
+        <div><dt>Exact optimum</dt><dd id="optimum">–</dd></div>
+      </dl>
+    </div>
+    <div>
+      <div class="keys">
+        <button class="main" id="play">Grow</button>
+        <button id="once">Step</button>
+        <button id="reset">Reset</button>
+        <button id="many" title="Run 20 more simulations and keep the best tree">Try 20</button>
+      </div>
+      <label class="field">Graph
+        <select id="source"><option value="grid">Your own graph</option></select></label>
+      <div class="keys" style="grid-template-columns:1fr 1fr">
+        <button id="shuffle">New graph</button>
+        <button id="clear">Clear</button>
+      </div>
+      <label class="field">Board size <output id="size-out"></output><input type="range" id="size" min="5" max="24" value="10"></label>
+      <label class="field">Share of the spots that hold a node <output id="density-out"></output><input type="range" id="density" min="40" max="100" step="5" value="75"></label>
+      <label class="field">Terminals <output id="count-out"></output><input type="range" id="count" min="2" max="10" value="6"></label>
+      <label class="field">Steps per simulation (K) <output id="steps-out"></output><input type="range" id="steps" min="50" max="600" step="50" value="200"></label>
+      <label class="field">Steps per frame <output id="speed-out"></output><input type="range" id="speed" min="1" max="10" value="1"></label>
+      <label class="field">Flow feedback (α) <output id="alpha-out"></output><input type="range" id="alpha" min="0.02" max="0.6" step="0.01" value="0.15"></label>
+      <label class="field">Choice of the sink
+        <select id="sink"><option value="weighted">Weighted by edge length</option><option value="uniform">Uniform</option></select></label>
+      <label class="field">Decay of unused tubes
+        <select id="decay"><option value="ageing">Ageing: slower at first</option><option value="constant">Constant, as in the paper</option></select></label>
+      <p style="font-size:14px;margin:0">Click a spot to add a node, again to make it a terminal, again to remove it. Keys: R grow, N new graph, C clear.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <h2>One step of the mould</h2>
+  <ol class="steps">
+    <li><svg viewBox="0 0 200 110" aria-hidden="true"><path d="M30 80 90 30M90 30 165 60M30 80 110 92M110 92 165 60M90 30 110 92" fill="none" stroke="#d9a900" stroke-width="7" stroke-linecap="round"/><g fill="#ff7d5c"><circle cx="30" cy="80" r="10"/><circle cx="90" cy="30" r="10"/><circle cx="165" cy="60" r="10"/></g><circle cx="165" cy="60" r="18" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <h3>Draw a sink</h3><p>One terminal becomes the outlet. Every other terminal pours in one unit of fluid.</p></li>
+    <li><svg viewBox="0 0 200 110" aria-hidden="true"><path d="M30 80 90 30M90 30 165 60M30 80 110 92M110 92 165 60M90 30 110 92" fill="none" stroke="#d9a900" stroke-width="7" stroke-linecap="round"/><g font-size="15" font-weight="700" fill="currentColor"><text x="2" y="66">high</text><text x="74" y="17">high</text><text x="160" y="40">zero</text></g></svg>
+      <h3>Solve the pressures</h3><p>Flow is conserved at every node, as in an electrical circuit. This is one sparse linear system.</p></li>
+    <li><svg viewBox="0 0 200 110" aria-hidden="true"><g stroke="#d9a900" stroke-linecap="round" fill="none"><path stroke-width="4" d="M30 80 90 30"/><path stroke-width="15" d="M90 30 165 60"/><path stroke-width="10" d="M30 80 110 92M110 92 165 60"/><path stroke-width="1.5" d="M90 30 110 92"/></g></svg>
+      <h3>Widen and wither</h3><p>A tube grows with the flow it carries, by a factor α, and loses part of its width.</p></li>
+    <li><svg viewBox="0 0 200 110" aria-hidden="true"><g stroke="#d9a900" stroke-linecap="round" fill="none"><path stroke-width="4" d="M30 80 90 30"/><path stroke-width="15" d="M90 30 165 60"/><path stroke-width="10" d="M30 80 110 92M110 92 165 60"/></g></svg>
+      <h3>Cut</h3><p>Tubes thinner than ε disappear. After K steps, the widest tree is kept and its dead ends are pruned.</p></li>
+  </ol>
+  <p style="margin-top:24px">The method is MS³-PO, by <a href="https://arxiv.org/abs/1903.08926">Yahui Sun (2019)</a>. The sink changes at every step, so two runs give two trees. This project adds one last step: rebuild the cheapest tree on the nodes that the mould kept.</p>
+</section>
+
+<section class="band tint">
+  <h2>The mould finds good nodes, not always the cheapest edges</h2>
+  <div class="pair">
+    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="assets/convergence_dark.svg"><img src="assets/convergence.svg" alt="Mean gap to the optimum against the number of simulations. The mould alone goes from 9.2% with one simulation to 2.4% with fifty; with the final step, from 3.0% to 0.8%." width="760"></picture>
+    <figcaption>Mean gap to the optimum on the 18 B instances of the OR-Library, 100 simulations each.</figcaption></figure>
+    <div>
+      <p>One simulation ends 9% above the optimum on average. Rebuilding the tree on the same nodes brings that to 3%, at almost no cost.</p>
+      <p>Restarting helps too: the best of 20 refined trees is 1% above the optimum.</p>
+      <p>Among the parameters, the number of steps K matters most for the refined tree, up to about 400. A cutting threshold ε as high as 0.05 also hurts. Reinforcing the best tree from one round to the next, as the paper does, made no clear difference here once the final step is on.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Classical algorithms do better, in less time</h2>
+  <p>All the methods below were run on the same machine, on one thread. The mould and the local search restart for 2 seconds per graph; the others run once.</p>
+  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="assets/compare_dark.svg"><img src="assets/compare.svg" alt="Mean gap on the B and C instances. Kou et al.: 3.4% and 6.0%. Shortest paths: 0.5% and 1.6%. Mould: 1.0% and 6.7%. Local search: 0% and 0.5%." width="960"></picture>
+  <figcaption>Mean gap to the published optimum. Restarting methods: three repeats per graph.</figcaption></figure>
+  <div class="scroll"><table>
+    <thead><tr><th>Method</th><th>Idea</th><th class="n">B, time</th><th class="n">C, time</th></tr></thead>
+    <tbody>
+      <tr><td>Kou, Markowsky, Berman (1981)</td><td>Spanning tree on the distances between terminals; never worse than twice the optimum</td><td class="n">0.007 s</td><td class="n">0.6 s</td></tr>
+      <tr><td>Takahashi, Matsuyama (1980)</td><td>Join the nearest terminal by a shortest path, repeat; one try from each terminal</td><td class="n">0.02 s</td><td class="n">0.5 s</td></tr>
+      <tr><td>Mould, this project</td><td>Flow, feedback, final rebuild</td><td class="n">2 s</td><td class="n">2.3 s</td></tr>
+      <tr><td>Local search, restarted</td><td>Add or remove one node at a time while the tree gets cheaper</td><td class="n">2 s</td><td class="n">2 s</td></tr>
+      <tr><td>Directed cuts (exact)</td><td>Linear program; proves the optimum on all 18 B graphs and 16 of the 20 C graphs within about 20 s</td><td class="n">0.3 s</td><td class="n">10 s</td></tr>
+    </tbody></table></div>
+  <div class="pair">
+    <div><h3>The best of 2022-2023 are far ahead</h3>
+      <p>The heuristic of <a href="https://arxiv.org/abs/1412.2787">Pajor, Uchoa and Werneck</a> (2014, published in 2017) reports the optimum on every B graph in 0.004 s on average and on every C graph in 0.05 s. It combines fast local searches with restarts.</p>
+      <p>On the exact side, SCIP-Jack with the reductions of <a href="https://doi.org/10.1007/s10107-021-01757-5">Rehfeldt and Koch</a> (2021, in print 2023) reports beating the previous best solvers on many benchmark sets. These are the authors' figures, from other machines; neither program was run here.</p></div>
+    <div><h3>Where the mould falls behind</h3>
+      <p>Dense graphs with many terminals. With 12,500 edges and 83 to 250 terminals, the best of 10 simulations is still 11 to 13% above the optimum. With 5 terminals it finds the optimum on three graphs out of four.</p>
+      <p>Its interest is elsewhere: simple physical rules, with no notion of a tree, get close to the answer of a hard problem.</p></div>
+  </div>
+</section>
+
+<section class="band tint">
+  <h2>What was wrong in the first version</h2>
+  <div class="pair">
+    <div>
+      <ul>
+        <li><b>A leak.</b> Withering dead ends were pinned to the pressure of the sink. They drew flow and stayed alive.</li>
+        <li><b>Identical runs.</b> On Linux, up to Python 3.13, the parallel simulations shared one random state: eight runs gave eight times the same tree.</li>
+        <li><b>No learning.</b> The best tree of a round was never passed to the next one.</li>
+        <li><b>M ignored</b> by the single-process solver.</li>
+      </ul>
+      <p>On the B graphs, one simulation of 200 steps was 16.9% above the optimum. In the rewritten solver, without the leak, it is 9.2%, and 2.9% with the final step.</p>
+      <p>Solving on edge lists instead of dense matrices also makes a step 8 to 36 times faster, depending on the graph.</p>
+    </div>
+    <figure style="margin-top:0"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/speed_dark.svg"><img src="assets/speed.svg" alt="Milliseconds per step against the number of edges, on log scales. First version: 1.9 ms at 63 edges to 49 ms at 12,500. This version: 0.24 ms to 5 ms on the same graphs." width="760"></picture>
+    <figcaption>Time per step on ten OR-Library graphs, of which seven were also run with the first version.</figcaption></figure>
+  </div>
+</section>
+
+<footer class="band">
+  <p>Code, data and the notebook behind every figure: <a href="https://github.com/VianneyGG/BlobSPTG">github.com/VianneyGG/BlobSPTG</a>. Benchmark graphs: OR-Library, J. E. Beasley.</p>
+</footer>
+
+
+<script src="assets/engine.js"></script>
+<script src="assets/instances.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

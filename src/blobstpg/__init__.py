@@ -1,8 +1,7 @@
-"""BlobSPTG package: Physarum/Blob-based Steiner Tree solver and GUI."""
+"""Steiner trees grown by a slime-mould (Physarum) flow model."""
 
-__all__ = [
-    "core",
-    "algorithms",
-]
+from .graph import adjacency, load_stein, tree_cost
+from .solver import MS3_PO
 
-__version__ = "0.1.0"
+__all__ = ["MS3_PO", "adjacency", "load_stein", "tree_cost"]
+__version__ = "0.2.0"

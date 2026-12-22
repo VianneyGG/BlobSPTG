@@ -4,26 +4,29 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "blobstpg"
-version = "0.1.0"
-description = "Physarum/Blob-based Steiner Tree solver with GUI"
+version = "0.2.0"
+description = "Steiner trees grown by a slime-mould (Physarum) flow model"
 readme = "README.md"
-requires-python = ">=3.9"
-license = {text = "MIT"}
+requires-python = ">=3.10"
+license = { text = "MIT" }
 authors = [{ name = "VianneyGG" }]
-dependencies = [
-  "numpy>=1.22",
-  "scipy>=1.8",
-  "networkx>=2.8",
-  "pygame>=2.5",
-  "tqdm>=4.64",
-]
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
 
 [project.optional-dependencies]
-bench = [
-  "pandas>=1.5",
-]
+gui = ["pygame>=2.5", "networkx>=3.0"]
+analysis = ["jupyter", "matplotlib>=3.7", "networkx>=3.0", "pandas>=2.0"]
+dev = ["pytest", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["blobstpg*"]
-exclude = ["tests*", "scripts*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]

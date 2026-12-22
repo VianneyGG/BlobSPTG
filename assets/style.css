@@ -1,0 +1,57 @@
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#fff,#12150c); --ink:light-dark(#1d2114,#eef0e2); --soft:light-dark(#565c48,#a9af98);
+  --rule:light-dark(#d9dccd,#343a27); --link:light-dark(#7a5a00,#f4c81c);
+  --agar:#1b2110; --agar2:#2a3219; --slime:#f7cf1d; --cream:#f4f3df; --oat:#ff7d5c;
+  --sans:"Figtree",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--sans);overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px,calc(50vw - 620px))}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 14px;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(25px,3vw,34px);line-height:1.12;margin:0 0 14px;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:19px;line-height:1.3;margin:0 0 6px}
+p,ul,ol{max-width:70ch;margin:0 0 1em}
+a{color:var(--link)}
+code{font-size:.92em;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+
+/* The dish: the playground, dark in both themes */
+.dish{background:var(--agar);color:var(--cream);color-scheme:dark;padding-top:clamp(20px,3vw,40px)}
+.dish a{color:var(--slime)}
+.lede{font-size:19px;line-height:1.5;max-width:64ch}
+.lab{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;margin-top:22px;align-items:start}
+.stage{position:relative;background:radial-gradient(circle at 40% 30%,#343e1e,#232a14 75%);border-radius:18px}
+canvas{display:block;width:100%;aspect-ratio:4/3;touch-action:manipulation;cursor:pointer;border-radius:18px}
+#hint{position:absolute;inset:auto 0 0;margin:0;padding:10px 16px;font-size:14px;max-width:none;color:#d9dbbf;pointer-events:none}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
+button,select{font:600 16px/1.2 var(--sans);min-height:44px;border-radius:10px;border:1px solid #56613a;background:var(--agar2);color:var(--cream);padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--slime)}
+button.main{background:var(--slime);border-color:var(--slime);color:#211c00;grid-column:1/-1}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--slime);outline-offset:2px}
+.field{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:15px;margin-bottom:10px;align-items:center}
+.field input,.field select{grid-column:1/-1;width:100%}
+.field input{accent-color:var(--slime);height:28px;margin:0}
+.field output{font-variant-numeric:tabular-nums;font-weight:700}
+.costs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0 0;border-top:1px solid #4a5432;padding-top:14px}
+.costs dt{font-size:14px;color:#c5c9a8}
+.costs dd{margin:0;font-size:clamp(22px,3vw,34px);font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.costs .win{color:var(--slime)}
+#status{min-height:1.6em;margin:12px 0 0;max-width:none}
+
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;list-style:none;padding:0;margin-top:22px;max-width:1240px}
+.steps p{font-size:16px;margin:0}
+.steps svg{width:100%;height:auto;display:block;margin-bottom:10px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+figure{margin:18px 0 28px}
+figure{overflow-x:auto}figure img{max-width:100%;height:auto;display:block}
+figcaption{font-size:14px;color:var(--soft);max-width:80ch;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:16px;margin:10px 0 20px}
+th,td{text-align:left;padding:10px 14px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tint{background:light-dark(#f7f3d6,#1c210f)}
+footer{font-size:15px;color:var(--soft)}
+@media(max-width:940px){.lab{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.pair{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){figure img{max-width:none;width:560px}.costs{grid-template-columns:repeat(2,minmax(0,1fr))}canvas{aspect-ratio:1}table{font-size:14px}th,td{padding-right:8px}}
