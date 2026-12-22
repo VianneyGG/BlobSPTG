@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BlobSPTG playground</title>
+<meta name="claude:search" content="Interactive playground where a slime mould (Physarum) flow model grows Steiner trees on a graph you draw, with the measured quality, speed and limits of the solver behind it. Dark dish with yellow tubes. Also known as BlobSPTG or MS3-PO.">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<section class="band dish">
+  <h1>A slime mould that draws short networks</h1>
+  <p class="lede">Join the orange terminals with as little tube as possible: this is the Steiner tree problem, and it is NP-hard. <i>Physarum polycephalum</i> gets close by widening the tubes that carry flow and letting the others die. Edit the graph, then let it grow.</p>
+
+  <div class="lab">
+    <div>
+      <div class="stage">
+        <canvas id="dish" role="img" aria-label="The graph, its terminals in orange and the living tubes in yellow. The costs are given as text below."></canvas>
+      </div>
+      <p id="status" role="status"></p>
+      <dl class="costs">
+        <div><dt>Step</dt><dd id="step">–</dd></div>
+        <div><dt>Living network</dt><dd id="network">–</dd></div>
+        <div><dt>Best tree found</dt><dd id="found">–</dd></div>
+        <div><dt>Exact optimum</dt><dd id="optimum">–</dd></div>
+      </dl>
+    </div>
+    <div>
+      <div class="keys">
+        <button class="main" id="play">Grow</button>
+        <button id="once">Step</button>
+        <button id="reset">Reset</button>
+        <button id="many" title="Run 20 more simulations and keep the best tree">Try 20</button>
+      </div>
+      <label class="field">Graph
+        <select id="source"><option value="grid">Your own graph</option></select></label>
+      <div class="keys" style="grid-template-columns:1fr 1fr">
+        <button id="shuffle">New graph</button>
+        <button id="clear">Clear</button>
+      </div>
+      <label class="field">Terminals <output id="count-out"></output><input type="range" id="count" min="2" max="10" value="6"></label>
+      <label class="field">Steps per simulation (K) <output id="steps-out"></output><input type="range" id="steps" min="50" max="600" step="50" value="200"></label>
+      <label class="field">Steps per frame <output id="speed-out"></output><input type="range" id="speed" min="1" max="10" value="1"></label>
+      <label class="field">Flow feedback (α) <output id="alpha-out"></output><input type="range" id="alpha" min="0.02" max="0.6" step="0.01" value="0.15"></label>
+      <label class="field">Choice of the sink
+        <select id="sink"><option value="weighted">Weighted by edge length</option><option value="uniform">Uniform</option></select></label>
+      <label class="field">Decay of unused tubes
+        <select id="decay"><option value="ageing">Ageing: slower at first</option><option value="constant">Constant, as in the paper</option></select></label>
+      <p style="font-size:14px;margin:0">Click a spot to add a node, again to make it a terminal, again to remove it. Keys: R grow, N new graph, C clear.</p>
+    </div>
+  </div>
+</section>
+
+<!-- STORY -->
+
+<script src="assets/engine.js"></script>
+<script src="assets/instances.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

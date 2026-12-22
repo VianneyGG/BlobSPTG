@@ -1,20 +1,19 @@
 import argparse
 import math
 import os
+import queue
 import random
 import threading
-import queue
 from dataclasses import dataclass
 
-import numpy as np
 import networkx as nx
+import numpy as np
 import pygame
 
-from blobstpg.algorithms import MS3_PO, MS3_PO_MT
+from blobstpg import MS3_PO, load_stein
 
-
-MODE_PROBA_OPTIONS = ["unif", "weighted"]
-MODE_RENFO_OPTIONS = ["simple", "vieillesse"]
+MODE_PROBA_OPTIONS = ["uniform", "weighted"]
+MODE_RENFO_OPTIONS = ["constant", "ageing"]
 CONTROL_WIDTH = 260
 CONTROL_PADDING = 16
 CONTROL_GAP = 10
@@ -33,10 +32,10 @@ class RuntimeConfig:
     alpha: float = 0.15
     mu: float = 1.0
     delta: float = 0.2
-    epsilon: float = 1e-5
-    mode_proba: str = "unif"
-    mode_renfo: str = "simple"
-    stein_path: str = "tests/steinb1.txt"
+    epsilon: float = 1e-3
+    mode_proba: str = "weighted"
+    mode_renfo: str = "ageing"
+    stein_path: str = "data/steinb1.txt"
 
 
 class BlobPygameApp:
@@ -286,27 +285,6 @@ class BlobPygameApp:
         max_edge = max(d["weight"] for _, _, d in mst.edges(data=True))
         return max_edge
 
-    def _parse_stein_file(self, path):
-        with open(path, "r") as handle:
-            lines = [line.strip() for line in handle if line.strip()]
-        n_vertices, n_edges = map(int, lines[0].split())
-        edges = []
-        for line in lines[1 : 1 + n_edges]:
-            u, v, cost = map(int, line.split())
-            edges.append((u - 1, v - 1, cost))
-        terminals = []
-        for line in lines[2 + n_edges :]:
-            terminals.extend(map(int, line.split()))
-        terminals = {t - 1 for t in terminals}
-        return n_vertices, edges, terminals
-
-    def _build_matrix_from_edges(self, n_vertices, edges):
-        matrix = np.full((n_vertices, n_vertices), np.inf)
-        for u, v, cost in edges:
-            matrix[u, v] = cost
-            matrix[v, u] = cost
-        return matrix
-
     def _scale_positions(self, raw_pos):
         xs = [p[0] for p in raw_pos.values()]
         ys = [p[1] for p in raw_pos.values()]
@@ -329,12 +307,8 @@ class BlobPygameApp:
         if not os.path.isfile(path):
             print(f"Stein file not found: {path}")
             return False
-        n_vertices, edges, terminals = self._parse_stein_file(path)
-        matrix = self._build_matrix_from_edges(n_vertices, edges)
-        g_nx = nx.Graph()
-        g_nx.add_nodes_from(range(n_vertices))
-        for u, v, cost in edges:
-            g_nx.add_edge(u, v, weight=cost)
+        matrix, terminals = load_stein(path)
+        g_nx = nx.from_numpy_array(np.where(np.isfinite(matrix), matrix, 0))
         pos = nx.spring_layout(g_nx, seed=42, weight="weight")
         self.current_graph = matrix
         self.current_positions = self._scale_positions(pos)
@@ -402,14 +376,9 @@ class BlobPygameApp:
         self.last_blob = None
         self.last_step = None
 
-        if use_mt and os.name == "nt":
-            print("MS3_PO_MT uses multiprocessing; falling back to MS3_PO on Windows.")
-            use_mt = False
-
         def runner():
             try:
-                algo = MS3_PO_MT if use_mt else MS3_PO
-                algo(
+                best = MS3_PO(
                     self.current_graph,
                     set(self.current_terminals),
                     M=self.config.m,
@@ -418,11 +387,12 @@ class BlobPygameApp:
                     mu=self.config.mu,
                     delta=self.config.delta,
                     epsilon=self.config.epsilon,
-                    modeProba=self.config.mode_proba,
-                    modeRenfo=self.config.mode_renfo,
-                    display_result=True,
+                    sink_mode=self.config.mode_proba,
+                    decay=self.config.mode_renfo,
+                    workers=os.cpu_count() if use_mt else 1,
                     step_callback=self._enqueue_step,
                 )
+                self._enqueue_step(best, self.config.k + 1)
             finally:
                 self.is_running = False
 
@@ -613,7 +583,7 @@ class BlobPygameApp:
 
         self._draw_button(self.button_rects["toggle_sidebar"], "Hide Sidebar")
         self._draw_button(self.button_rects["run"], "Run MS3_PO (R)")
-        self._draw_button(self.button_rects["run_mt"], "Run MS3_PO_MT (T)")
+        self._draw_button(self.button_rects["run_mt"], "Run on all cores (T)")
         self._draw_button(self.button_rects["clear"], "Clear (C)")
         self._draw_button(self.button_rects["gen_random"], "Generate Random")
         self._draw_button(self.button_rects["auto_radius"], "Auto Radius")
