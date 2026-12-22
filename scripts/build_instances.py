@@ -27,6 +27,7 @@ for name, optimum in CHOSEN.items():
         spots=xy.round(3).tolist(),
         optimum=optimum,
     )
+packed = json.dumps(out, separators=(",", ":"))
 (ROOT / "assets" / "instances.js").write_text(
-    f"// Written by scripts/build_instances.py from data/.\nconst INSTANCES = {json.dumps(out, separators=(',', ':'))};\n"
+    f"// Written by scripts/build_instances.py from data/.\nconst INSTANCES = {packed};\n"
 )

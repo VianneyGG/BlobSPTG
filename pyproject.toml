@@ -8,6 +8,7 @@ version = "0.2.0"
 description = "Steiner trees grown by a slime-mould (Physarum) flow model"
 readme = "README.md"
 requires-python = ">=3.10"
+license = { text = "MIT" }
 authors = [{ name = "VianneyGG" }]
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
 

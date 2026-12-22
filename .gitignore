@@ -33,5 +33,3 @@ ENV/
 # VS Code
 .vscode/
 
-# Results/CSVs
-*.csv

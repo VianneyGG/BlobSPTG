@@ -109,7 +109,7 @@ def evolution(pool):
     plans = [(1, 20, 0.0), (4, 5, 0.05), (4, 5, 0.2), (20, 1, 0.05), (20, 1, 0.2)]
     jobs = [
         (n, s, *plan, decay, polish)
-        for n in reversed(B) for s in range(3) for plan in plans
+        for n in reversed(B) for s in range(2) for plan in plans
         for decay in ("ageing", "constant") for polish in (True, False)
     ]  # fmt: skip
     return pool.map(one_strategy, jobs, chunksize=1)
@@ -142,20 +142,36 @@ def workers(pool):
     return rows
 
 
-def heuristic(pool):
-    """The classical 2-approximation (Kou, Markowsky, Berman) as shipped in NetworkX."""
-    import networkx as nx
+def mould(G, terminals, seconds, seed):
+    """This solver, restarted until the time is up; the last simulation is allowed to finish."""
+    end, best = time.perf_counter() + seconds, np.inf
+    for s in np.random.SeedSequence(seed).spawn(10**4):
+        tree = simulate(G, terminals, 200, 0.15, 1.0, 0.0, 1e-3, "weighted", "ageing", True, s)
+        best = min(best, tree_cost(G, tree))
+        if time.perf_counter() > end:
+            return best, False
 
-    rows = []
-    for name in B + C:
-        G, terminals = load(name)
-        graph = nx.from_numpy_array(np.where(np.isfinite(G), G, 0))
-        start = time.perf_counter()
-        tree = nx.algorithms.approximation.steiner_tree(graph, terminals, method="kou")
-        rows.append(
-            dict(instance=name, gap=gap(name, tree.size("weight")), seconds=time.perf_counter() - start)
-        )
-    return rows
+
+def one_rival(job):
+    import rivals
+
+    name, method, seed = job
+    G, terminals = load(name)
+    if method == "kou":
+        rivals.kou(G, terminals)  # the first call pays for the import of NetworkX
+    start = time.perf_counter()
+    solve = mould if method == "mould" else getattr(rivals, method)
+    cost, proven = solve(G, terminals, 20.0 if method == "cutting_planes" else 2.0, seed)
+    seconds = time.perf_counter() - start
+    return dict(instance=name, method=method, seed=seed, gap=gap(name, cost), proven=proven, seconds=seconds)
+
+
+def compare(pool):
+    """Classical algorithms against this one, single-threaded. The two that restart get 2 s, the exact one 20 s."""
+    jobs = [(n, m, s) for n in C[::-1] + B for m in ("mould", "local_search") for s in range(3)]
+    jobs += [(n, m, 0) for n in C[::-1] + B for m in ("cutting_planes", "shortest_paths", "kou")]
+    with Pool(6) as few:  # fewer processes than cores, so that they do not slow each other
+        return few.map(one_rival, jobs, chunksize=1)
 
 
 def one_original(job):
@@ -187,7 +203,7 @@ def original(pool):
     return rows
 
 
-EXPERIMENTS = [quality, larger, parameters, evolution, speed, workers, heuristic, original]
+EXPERIMENTS = [quality, larger, parameters, evolution, speed, workers, compare, original]
 
 
 def main():
