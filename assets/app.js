@@ -55,17 +55,39 @@
     cols = square ? rows : Math.round(rows * 1.3);
   }
 
+  // The largest group of nodes that can all reach each other.
+  function mainland() {
+    const left = new Set(cells.keys());
+    let largest = [];
+    while (left.size) {
+      const group = [left.values().next().value];
+      left.delete(group[0]);
+      for (const key of group) {
+        const [r, c] = key.split(",").map(Number);
+        for (const dr of [-1, 0, 1]) for (const dc of [-1, 0, 1]) {
+          const next = `${r + dr},${c + dc}`;
+          if (left.delete(next)) group.push(next);
+        }
+      }
+      if (group.length > largest.length) largest = group;
+    }
+    return largest;
+  }
+
   function scatter() {
     $("source").value = "grid";
-    const rnd = Blob.random((Math.random() * 2 ** 32) >>> 0), wanted = +$("count").value;
-    for (let attempt = 0; attempt < 50; attempt++) {
+    const rnd = Blob.random((Math.random() * 2 ** 32) >>> 0), wanted = +$("count").value, share = $("density").value / 100;
+    let land = [];
+    for (let attempt = 0; attempt < 50 && land.length < wanted; attempt++) {
       cells = new Map();
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (rnd() < 0.74) cells.set(`${r},${c}`, NODE);
-      const keys = [...cells.keys()];
-      while ([...cells.values()].filter((x) => x === TERMINAL).length < wanted) cells.set(keys[Math.floor(rnd() * keys.length)], TERMINAL);
-      buildFromCells();
-      if (new Blob.Simulation(graph, terminals).connected) break;
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (rnd() < share) cells.set(`${r},${c}`, NODE);
+      land = mainland();
     }
+    // Terminals all sit in the largest group, so a sparse board can still be solved.
+    for (let left = Math.min(wanted, land.length); left > 0; left--) {
+      cells.set(land.splice(Math.floor(rnd() * land.length), 1)[0], TERMINAL);
+    }
+    buildFromCells();
     fresh();
   }
 
@@ -232,16 +254,16 @@
   $("many").onclick = () => growMany(20);
   $("source").onchange = (e) => { if (e.target.value === "grid") { cells.size ? (buildFromCells(), fresh()) : scatter(); } else loadInstance(e.target.value); };
   for (const id of ["alpha", "sink", "decay"]) $(id).onchange = fresh;
-  for (const id of ["size", "alpha", "steps", "speed", "count"]) {
+  for (const id of ["size", "density", "alpha", "steps", "speed", "count"]) {
     const label = () => {
       const n = $(id).value;
-      $(id + "-out").textContent = id === "size" ? `${square ? n : Math.round(n * 1.3)} × ${n}` : n;
+      $(id + "-out").textContent = id === "size" ? `${square ? n : Math.round(n * 1.3)} × ${n}` : id === "density" ? `${n}%` : n;
     };
     $(id).addEventListener("input", label);
     label();
   }
   $("steps").onchange = fresh;
-  $("count").onchange = scatter;
+  $("count").onchange = $("density").onchange = scatter;
   $("size").onchange = () => { resize(); scatter(); };
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
