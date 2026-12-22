@@ -5,7 +5,7 @@ This file is updated and pushed at the end of every round, so the work can resum
 
 ## Setup
 
-- Branch `optim/night`, created from `clean/presentation` (0b68fff).
+- Branch `optim/night`, based on `main` (0987675).
 - Workspace `~/Projects/blob-optim`: `.venv` (all tools), `lead` (this branch), one worktree per agent.
 - The JS tests need Node on the PATH.
 - Start: 02:00 Paris time.
