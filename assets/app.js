@@ -5,7 +5,8 @@
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const NODE = 1, TERMINAL = 2, REACH = 1.5, MAX_EXACT = 10;
 
-  let cols = 13, rows = 10;
+  const square = innerWidth < 520; // the dish is square on a phone, 4:3 elsewhere
+  let cols, rows;
   let cells = new Map();           // "r,c" -> NODE or TERMINAL, in grid mode
   let graph, terminals, spots;     // the graph being solved, and where its nodes are drawn (0..1)
   let known = null;                // optimal cost
@@ -47,6 +48,11 @@
       } else say("Some terminals cannot reach each other. Add nodes between them.");
     } else say("Place at least two terminals: click an empty spot, then click the node again.");
     render();
+  }
+
+  function resize() {
+    rows = +$("size").value;
+    cols = square ? rows : Math.round(rows * 1.3);
   }
 
   function scatter() {
@@ -226,13 +232,17 @@
   $("many").onclick = () => growMany(20);
   $("source").onchange = (e) => { if (e.target.value === "grid") { cells.size ? (buildFromCells(), fresh()) : scatter(); } else loadInstance(e.target.value); };
   for (const id of ["alpha", "sink", "decay"]) $(id).onchange = fresh;
-  for (const id of ["alpha", "steps", "speed", "count"]) {
-    const label = () => { $(id + "-out").textContent = $(id).value; };
+  for (const id of ["size", "alpha", "steps", "speed", "count"]) {
+    const label = () => {
+      const n = $(id).value;
+      $(id + "-out").textContent = id === "size" ? `${square ? n : Math.round(n * 1.3)} × ${n}` : n;
+    };
     $(id).addEventListener("input", label);
     label();
   }
   $("steps").onchange = fresh;
   $("count").onchange = scatter;
+  $("size").onchange = () => { resize(); scatter(); };
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
     const action = { r: play, c: $("clear").onclick, n: scatter }[e.key.toLowerCase()];
@@ -244,7 +254,7 @@
     const it = INSTANCES[name];
     $("source").add(new Option(`${name}: ${it.n} nodes, ${it.terminals.length} terminals`, name));
   }
-  if (innerWidth < 520) { cols = 9; rows = 9; }
+  resize();
   scatter();
   sizer.observe(canvas);
   tick();
