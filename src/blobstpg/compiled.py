@@ -1,114 +1,175 @@
 """The step loop of MS3-PO, compiled with Numba: no Python runs between two steps.
 
-Pressures: nodes of degree 1 and 2 are eliminated one by one (a dead end, or two tubes in series
-replaced by one equivalent tube, the injections moving with them). The core left is solved densely,
-then the eliminated nodes are recovered in reverse order. The grounded node is never eliminated.
+Pressures: a plan orders the nodes of an edge set once (minimum degree, while the remaining core stays
+sparse) and stores the slot of every entry of the reduced matrix. Each step reuses it: the Laplacian
+values go to their slots, the sparse nodes are eliminated in that order, the dense core left is solved
+by a Cholesky factor, and the eliminated nodes are recovered in reverse order. The grounded node is never
+in the plan. Edges that disappear keep their slots with conductance 0; the plan is rebuilt once 20 % of
+its edges are gone.
 """
 
 import numpy as np
 from numba import njit
 
-MAX_DEGREE = 5  # nodes with at most this many tubes are eliminated: dead ends, chains and stars
+REPLAN = 0.8  # rebuild the plan when this share of its edges is left
 
 
 @njit(cache=True)
-def solve_pressures(n, u, v, conductance, terminals, sink):
-    """Each terminal but the sink injects 1, the sink takes the total, terminals[0] is at 0.
+def build_plan(n, u, v, ground):
+    """Order the nodes (renumbered 0..M-1, the grounded one left out) and the slots of the matrix.
 
-    Eliminating a node x with tubes g_i to its neighbours i (total G) gives p_x = (b_x + sum g_i p_i) / G,
-    and adds to the neighbours a tube g_i g_j / G between each pair and an injection g_i b_x / G.
+    Returns the renumbering, the elimination order, the core left, the slot of each entry (-1 if
+    absent), the later neighbours of each eliminated node, the ends of each edge, and work arrays.
     """
-    ground = terminals[0]
-    W = np.zeros((n, n))
-    deg = np.zeros(n, np.int64)
-    b = np.zeros(n)
+    used = np.zeros(n, np.bool_)
     for i in range(len(u)):
-        W[u[i], v[i]] = conductance[i]
-        W[v[i], u[i]] = conductance[i]
-        deg[u[i]] += 1
-        deg[v[i]] += 1
+        used[u[i]] = True
+        used[v[i]] = True
+    used[ground] = False
+    nodes = np.flatnonzero(used)
+    M = len(nodes)
+    pos = np.full(n, -1, np.int64)
+    for i in range(M):
+        pos[nodes[i]] = i
+    ea = np.full(len(u), -1, np.int64)
+    eb = np.full(len(u), -1, np.int64)
+    adj = np.zeros((M, M), np.bool_)
+    for e in range(len(u)):
+        ea[e], eb[e] = pos[u[e]], pos[v[e]]
+        if ea[e] >= 0 and eb[e] >= 0:
+            adj[ea[e], eb[e]] = True
+            adj[eb[e], ea[e]] = True
+
+    alive = np.ones(M, np.bool_)
+    deg = np.zeros(M, np.int64)
+    for i in range(M):
+        deg[i] = np.sum(adj[i])
+    order = np.empty(M, np.int64)
+    s = 0
+    while s < M:
+        x = -1
+        for i in range(M):
+            if alive[i] and (x < 0 or deg[i] < deg[x]):
+                x = i
+        if 2 * deg[x] > M - s:  # the core left is about as dense as it is large: stop ordering
+            break
+        order[s] = x
+        s += 1
+        alive[x] = False
+        nbrs = np.flatnonzero(adj[x] & alive)
+        for a in nbrs:
+            for b in nbrs:
+                if a != b:
+                    adj[a, b] = True
+        for a in nbrs:
+            deg[a] = np.sum(adj[a] & alive)
+    order = order[:s].copy()
+    core = np.flatnonzero(alive)
+
+    rank = np.full(M, M, np.int64)
+    for k in range(s):
+        rank[order[k]] = k
+    slot = np.full((M, M), -1, np.int64)
+    nslot = 0
+    for i in range(M):
+        for j in range(M):
+            if i == j or adj[i, j]:
+                slot[i, j] = nslot
+                nslot += 1
+    later = np.zeros((M, M), np.int64)
+    later_n = np.zeros(M, np.int64)
+    for k in range(s):
+        x = order[k]
+        for i in range(M):
+            if adj[x, i] and rank[i] > rank[x]:
+                later[x, later_n[x]] = i
+                later_n[x] += 1
+    return (
+        nodes,
+        pos,
+        order,
+        core,
+        slot,
+        later,
+        later_n,
+        ea,
+        eb,
+        np.zeros(nslot),
+        np.zeros(M),
+        np.zeros(M),
+        np.zeros((len(core), len(core))),
+    )
+
+
+@njit(cache=True)
+def solve_pressures(plan, ids, g, terminals, sink):
+    """Potentials with ``p[terminals[0]] = 0`` for the injections of the model.
+
+    ``ids[i]`` is the plan edge of the current edge i, whose conductance is ``g[i]``. Each terminal but
+    the sink injects 1, the sink takes the total. A node without tubes gets the trivial equation p = 0.
+    """
+    nodes, pos, order, core, slot, later, later_n, ea, eb, val, rhs, pr, C = plan
+    n = len(pos)
+    val[:] = 0.0
+    for i in range(len(ids)):
+        a, b = ea[ids[i]], eb[ids[i]]
+        if a >= 0:
+            val[slot[a, a]] += g[i]
+        if b >= 0:
+            val[slot[b, b]] += g[i]
+        if a >= 0 and b >= 0:
+            val[slot[a, b]] -= g[i]
+            val[slot[b, a]] -= g[i]
+    rhs[:] = 0.0
     for t in terminals:
-        b[t] = 1.0
-    b[sink] = 1.0 - len(terminals)
+        if pos[t] >= 0:
+            rhs[pos[t]] = 1.0
+    if pos[sink] >= 0:
+        rhs[pos[sink]] = 1.0 - len(terminals)
+    for x in range(len(nodes)):
+        if val[slot[x, x]] == 0.0:
+            val[slot[x, x]] = 1.0
+            rhs[x] = 0.0
 
-    eliminated = np.zeros(n, np.bool_)
-    stack = np.empty((MAX_DEGREE + 1) * n + 1, np.int64)
-    top = 0
-    for x in range(n):
-        if 1 <= deg[x] <= MAX_DEGREE:
-            stack[top] = x
-            top += 1
-    rec_node = np.empty(n, np.int64)
-    rec_inj = np.empty(n)
-    rec_total = np.empty(n)
-    rec_nb = np.empty((n, MAX_DEGREE), np.int64)
-    rec_g = np.empty((n, MAX_DEGREE))
-    rec_deg = np.empty(n, np.int64)
-    count = 0
-    while top > 0:
-        top -= 1
-        x = stack[top]
-        if eliminated[x] or x == ground or not 1 <= deg[x] <= MAX_DEGREE:
-            continue
-        r, k, total = count, 0, 0.0
-        for j in range(n):
-            if W[x, j] > 0:
-                rec_nb[r, k] = j
-                rec_g[r, k] = W[x, j]
-                total += W[x, j]
-                k += 1
-        rec_node[r], rec_inj[r], rec_total[r], rec_deg[r] = x, b[x], total, k
-        for i in range(k):
-            a = rec_nb[r, i]
-            b[a] += rec_g[r, i] * b[x] / total
-            W[x, a] = W[a, x] = 0.0
-            deg[a] -= 1
-            stack[top] = a
-            top += 1
-        for i in range(k):
-            for j in range(i + 1, k):
-                a, c = rec_nb[r, i], rec_nb[r, j]
-                e = rec_g[r, i] * rec_g[r, j] / total
-                if W[a, c] > 0:
-                    W[a, c] += e
-                    W[c, a] += e
-                else:
-                    W[a, c] = W[c, a] = e
-                    deg[a] += 1
-                    deg[c] += 1
-        deg[x] = 0
-        eliminated[x] = True
-        count += 1
+    for k in range(len(order)):
+        x = order[k]
+        pivot = val[slot[x, x]]
+        for ii in range(later_n[x]):
+            i = later[x, ii]
+            m = val[slot[i, x]] / pivot
+            rhs[i] -= m * rhs[x]
+            for jj in range(later_n[x]):
+                j = later[x, jj]
+                val[slot[i, j]] -= m * val[slot[x, j]]
 
-    index = np.full(n, -1, np.int64)
-    size = 0
-    for x in range(n):
-        if not eliminated[x] and x != ground and deg[x] > 0:
-            index[x] = size
-            size += 1
+    c = len(core)
+    for a in range(c):
+        for b in range(c):
+            sl = slot[core[a], core[b]]
+            C[a, b] = val[sl] if sl >= 0 else 0.0
+    if c > 0:
+        L = np.linalg.cholesky(C)
+        for a in range(c):
+            pr[core[a]] = rhs[core[a]]
+        for a in range(c):
+            for b in range(a):
+                pr[core[a]] -= L[a, b] * pr[core[b]]
+            pr[core[a]] /= L[a, a]
+        for a in range(c - 1, -1, -1):
+            for b in range(a + 1, c):
+                pr[core[a]] -= L[b, a] * pr[core[b]]
+            pr[core[a]] /= L[a, a]
+    for k in range(len(order) - 1, -1, -1):
+        x = order[k]
+        acc = rhs[x]
+        for ii in range(later_n[x]):
+            i = later[x, ii]
+            acc -= val[slot[x, i]] * pr[i]
+        pr[x] = acc / val[slot[x, x]]
+
     p = np.zeros(n)
-    if size > 0:
-        A = np.zeros((size, size))
-        rhs = np.zeros(size)
-        for x in range(n):
-            i = index[x]
-            if i < 0:
-                continue
-            rhs[i] = b[x]
-            for j in range(n):
-                if W[x, j] > 0:
-                    A[i, i] += W[x, j]
-                    if index[j] >= 0:
-                        A[i, index[j]] = -W[x, j]
-        core = np.linalg.solve(A, rhs)
-        for x in range(n):
-            if index[x] >= 0:
-                p[x] = core[index[x]]
-    for r in range(count - 1, -1, -1):
-        s = rec_inj[r]
-        for i in range(rec_deg[r]):
-            s += rec_g[r, i] * p[rec_nb[r, i]]
-        p[rec_node[r]] = s / rec_total[r]
+    for x in range(len(nodes)):
+        p[nodes[x]] = pr[x]
     return p
 
 
@@ -139,10 +200,18 @@ def reachable(n, u, v, terminals):
 @njit(cache=True)
 def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, ageing):
     """One step per sink, numbered from ``first``. False in the last slot when the terminals split."""
+    ground = terminals[0]
+    plan = build_plan(n, u, v, ground)
+    plan_edges = len(u)
+    ids = np.arange(len(u))
     for k in range(len(sinks)):
         step = first + k
+        if len(u) < REPLAN * plan_edges:
+            plan = build_plan(n, u, v, ground)
+            plan_edges = len(u)
+            ids = np.arange(len(u))
         g = width / cost
-        p = solve_pressures(n, u, v, g, terminals, sinks[k])
+        p = solve_pressures(plan, ids, g, terminals, sinks[k])
         flow = np.abs(p[u] - p[v]) * g
         if ageing:
             survival = np.exp(-(step - 10) / 100) if step > 10 else 0.5
@@ -158,8 +227,10 @@ def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delt
         if (width < epsilon).any():
             keep = width >= epsilon
             u, v, cost, in_best, width = u[keep], v[keep], cost[keep], in_best[keep], width[keep]
+            ids = ids[keep]
             ok, mask = reachable(n, u, v, terminals)
             if not ok:
                 return u, v, cost, in_best, width, False
             u, v, cost, in_best, width = u[mask], v[mask], cost[mask], in_best[mask], width[mask]
+            ids = ids[mask]
     return u, v, cost, in_best, width, True
