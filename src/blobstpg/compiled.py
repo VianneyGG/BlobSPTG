@@ -51,18 +51,20 @@ def build_plan(n, u, v, ground):
         for i in range(M):
             if alive[i] and (x < 0 or deg[i] < deg[x]):
                 x = i
-        if 2 * deg[x] > M - s:  # the core left is about as dense as it is large: stop ordering
+        if 3 * deg[x] > M - s:  # the core left is about as dense as it is large: stop ordering
             break
         order[s] = x
         s += 1
         alive[x] = False
         nbrs = np.flatnonzero(adj[x] & alive)
         for a in nbrs:
-            for b in nbrs:
-                if a != b:
-                    adj[a, b] = True
+            deg[a] -= 1  # x leaves
         for a in nbrs:
-            deg[a] = np.sum(adj[a] & alive)
+            for b in nbrs:
+                if a < b and not adj[a, b]:  # a fill edge: both ends gain one neighbour
+                    adj[a, b] = adj[b, a] = True
+                    deg[a] += 1
+                    deg[b] += 1
     order = order[:s].copy()
     core = np.flatnonzero(alive)
 
@@ -71,10 +73,10 @@ def build_plan(n, u, v, ground):
         rank[order[k]] = k
     slot = np.full((M, M), -1, np.int64)
     nslot = 0
-    for i in range(M):
-        for j in range(M):
+    for i in range(M):  # one slot per pair: the matrix is symmetric
+        for j in range(i, M):
             if i == j or adj[i, j]:
-                slot[i, j] = nslot
+                slot[i, j] = slot[j, i] = nslot
                 nslot += 1
     later = np.zeros((M, M), np.int64)
     later_n = np.zeros(M, np.int64)
@@ -84,6 +86,12 @@ def build_plan(n, u, v, ground):
             if adj[x, i] and rank[i] > rank[x]:
                 later[x, later_n[x]] = i
                 later_n[x] += 1
+    c = len(core)
+    core_slot = np.full(c * c, nslot, np.int64)  # nslot: the extra zero of ``val``
+    for a in range(c):
+        for b in range(c):
+            if slot[core[a], core[b]] >= 0:
+                core_slot[a * c + b] = slot[core[a], core[b]]
     return (
         nodes,
         pos,
@@ -94,10 +102,10 @@ def build_plan(n, u, v, ground):
         later_n,
         ea,
         eb,
-        np.zeros(nslot),
+        np.zeros(nslot + 1),
         np.zeros(M),
         np.zeros(M),
-        np.zeros((len(core), len(core))),
+        core_slot,
     )
 
 
@@ -108,7 +116,7 @@ def solve_pressures(plan, ids, g, terminals, sink):
     ``ids[i]`` is the plan edge of the current edge i, whose conductance is ``g[i]``. Each terminal but
     the sink injects 1, the sink takes the total. A node without tubes gets the trivial equation p = 0.
     """
-    nodes, pos, order, core, slot, later, later_n, ea, eb, val, rhs, pr, C = plan
+    nodes, pos, order, core, slot, later, later_n, ea, eb, val, rhs, pr, core_slot = plan
     n = len(pos)
     val[:] = 0.0
     for i in range(len(ids)):
@@ -119,7 +127,6 @@ def solve_pressures(plan, ids, g, terminals, sink):
             val[slot[b, b]] += g[i]
         if a >= 0 and b >= 0:
             val[slot[a, b]] -= g[i]
-            val[slot[b, a]] -= g[i]
     rhs[:] = 0.0
     for t in terminals:
         if pos[t] >= 0:
@@ -140,15 +147,12 @@ def solve_pressures(plan, ids, g, terminals, sink):
             rhs[i] -= m * rhs[x]
             for jj in range(later_n[x]):
                 j = later[x, jj]
-                val[slot[i, j]] -= m * val[slot[x, j]]
+                if j >= i:  # the upper triangle only
+                    val[slot[i, j]] -= m * val[slot[x, j]]
 
     c = len(core)
-    for a in range(c):
-        for b in range(c):
-            sl = slot[core[a], core[b]]
-            C[a, b] = val[sl] if sl >= 0 else 0.0
     if c > 0:
-        L = np.linalg.cholesky(C)
+        L = np.linalg.cholesky(val[core_slot].reshape((c, c)))
         for a in range(c):
             pr[core[a]] = rhs[core[a]]
         for a in range(c):
