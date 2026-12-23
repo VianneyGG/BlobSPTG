@@ -163,7 +163,8 @@ def simulate(
     rng = np.random.default_rng(seed)
     terminals = np.array(sorted(terminals))
     p_sink = sink_probabilities(G, terminals, sink_mode)
-    u, v = np.nonzero(np.triu(np.isfinite(G), 1))
+    u, v = np.nonzero(np.isfinite(G))
+    u, v = u[u < v], v[u < v]
     cost = G[u, v]
     in_best = np.isfinite(best[u, v]) if best is not None else np.ones(len(u), bool)
     best_cost = tree_cost(G, best) if best is not None else np.inf
@@ -176,10 +177,9 @@ def simulate(
         M[u, v] = M[v, u] = width
         return M
 
-    nothing = np.full((n, n), np.inf)
     ok, mask = reachable(n, u, v, terminals)
     if not ok:
-        return nothing
+        return np.full((n, n), np.inf)
     u, v, cost, in_best, width = u[mask], v[mask], cost[mask], in_best[mask], width[mask]
     if on_step:
         on_step(matrix(u, v, width), 0)
@@ -192,7 +192,7 @@ def simulate(
             n, u, v, cost, in_best, width, terminals, part, first, alpha, mu, delta, epsilon, best_cost, ages
         )
         if not ok:
-            return nothing
+            return np.full((n, n), np.inf)
         if on_step and (first + len(part)) % 10 == 0:
             on_step(matrix(u, v, width), first + len(part))
 

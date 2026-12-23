@@ -14,7 +14,8 @@ from numba import njit
 REPLAN = 0.8  # rebuild the plan when this share of its edges is left
 CG_TOL = 1e-12  # relative residual at which conjugate gradient stops
 CG_MAX = 200  # iterations allowed before the plan takes over for that step
-CG_START = 100  # first guess of the iterations, then the last count
+CG_START = 50  # first guess of the iterations, then the last count
+CG_COST = 2.5  # how much faster an operation of Cholesky is than one of the iterations, measured
 
 
 @njit(cache=True)
@@ -230,58 +231,64 @@ def reachable(n, u, v, terminals):
 
 
 @njit(cache=True)
-def _laplacian(u, v, g, q, Aq, ground):
-    """``Aq = L q`` restricted to the nodes but the grounded one (its row is zero)."""
-    Aq[:] = 0.0
-    for e in range(len(u)):
-        f = g[e] * (q[u[e]] - q[v[e]])
-        Aq[u[e]] += f
-        Aq[v[e]] -= f
-    Aq[ground] = 0.0
-
-
-@njit(cache=True)
 def cg_solve(u, v, g, terminals, sink, ground, x, work, maxit):
-    """Pressures by Jacobi-preconditioned conjugate gradient, same injections as ``solve_pressures``.
+    """Pressures by conjugate gradient, same injections as ``solve_pressures``.
 
-    Returns (converged, iterations). ``work`` holds six node-sized arrays reused between steps.
+    The matrix is scaled to a unit diagonal, I + L + L', and preconditioned by (I + L)(I + L')
+    (symmetric Gauss-Seidel). With Eisenstat's trick an iteration costs the same as without it: one
+    sweep up the edges, one down. This needs ``u < v`` and the edges sorted by ``u``.
+    Returns (converged, iterations). ``work`` holds five node-sized arrays and one of edge size.
     """
-    d, b, r, z, q, Aq = work
-    d[:] = 0.0
-    for e in range(len(u)):
-        d[u[e]] += g[e]
-        d[v[e]] += g[e]
-    b[:] = 0.0
-    for t in terminals:
-        if d[t] > 0:
-            b[t] = 1.0
-    if d[sink] > 0:
-        b[sink] = 1.0 - len(terminals)
-    b[ground] = 0.0
-    for i in range(len(d)):
-        if d[i] == 0:  # no tube: the trivial equation p = 0, b is 0 there
-            d[i] = 1.0
+    scale, r, q, t, Bq, a = work
+    n, m = len(x), len(u)
+    scale[:] = 0.0
+    for e in range(m):
+        scale[u[e]] += g[e]
+        scale[v[e]] += g[e]
+    r[:] = 0.0
+    for i in terminals:
+        if scale[i] > 0:
+            r[i] = 1.0
+    if scale[sink] > 0:
+        r[sink] = 1.0 - len(terminals)
+    r[ground] = 0.0
+    for i in range(n):  # no tube: the trivial equation p = 0, r is 0 there
+        scale[i] = 1 / np.sqrt(scale[i]) if scale[i] > 0 else 1.0
+        r[i] *= scale[i]
+    for e in range(m):
+        a[e] = 0.0 if u[e] == ground or v[e] == ground else g[e] * scale[u[e]] * scale[v[e]]
+    for e in range(m):  # r = (I + L)^-1 r
+        r[v[e]] += a[e] * r[u[e]]
     x[:] = 0.0
-    r[:] = b
-    nb = np.sqrt(b @ b)
-    z[:] = r / d
-    q[:] = z
-    rz = r @ z
-    for it in range(maxit):
-        if np.sqrt(r @ r) <= CG_TOL * nb:
-            return True, it
-        _laplacian(u, v, g, q, Aq, ground)
-        a = rz / (q @ Aq)
-        for i in range(len(x)):
-            x[i] += a * q[i]
-            r[i] -= a * Aq[i]
-        z[:] = r / d
-        rz_new = r @ z
-        beta = rz_new / rz
-        for i in range(len(q)):
-            q[i] = z[i] + beta * q[i]
-        rz = rz_new
-    return bool(np.sqrt(r @ r) <= CG_TOL * nb), maxit
+    q[:] = r
+    rr = r @ r
+    goal = CG_TOL**2 * rr
+    it = 0
+    while rr > goal and it < maxit:
+        t[:] = q
+        for e in range(m - 1, -1, -1):  # t = (I + L')^-1 q
+            t[u[e]] += a[e] * t[v[e]]
+        for i in range(n):
+            Bq[i] = q[i] - t[i]
+        for e in range(m):
+            Bq[v[e]] += a[e] * Bq[u[e]]
+        for i in range(n):
+            Bq[i] += t[i]
+        step = rr / (q @ Bq)
+        for i in range(n):
+            x[i] += step * q[i]
+            r[i] -= step * Bq[i]
+        rr_new = r @ r
+        beta = rr_new / rr
+        for i in range(n):
+            q[i] = r[i] + beta * q[i]
+        rr = rr_new
+        it += 1
+    for e in range(m - 1, -1, -1):
+        x[u[e]] += a[e] * x[v[e]]
+    for i in range(n):
+        x[i] *= scale[i]
+    return rr <= goal, it
 
 
 @njit(cache=True)
@@ -294,7 +301,7 @@ def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delt
     plan = build_plan(n, u, v, ground)
     plan_edges = len(u)
     ids = np.arange(len(u))
-    work = (np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n))
+    work = (np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(len(u)))
     p_cg = np.zeros(n)
     iters = CG_START
     for k in range(len(sinks)):
@@ -304,10 +311,11 @@ def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delt
             plan_edges = len(u)
             ids = np.arange(len(u))
         g = width / cost
-        # CG costs about 3 operations per edge and 5 per node, per iteration; the plan a Cholesky of its core
+        # CG makes about 3 operations per edge and 5 per node, per iteration; the plan a Cholesky of its core,
+        # whose operations are CG_COST times faster
         core = len(plan[3])
         converged = False
-        if iters * (3 * len(u) + 5 * n) < core**3 / 3:
+        if CG_COST * iters * (3 * len(u) + 5 * n) < core**3 / 3:
             converged, iters = cg_solve(u, v, g, terminals, sinks[k], ground, p_cg, work, CG_MAX)
         if converged:
             p = p_cg
@@ -332,6 +340,7 @@ def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delt
             ok, mask = reachable(n, u, v, terminals)
             if not ok:
                 return u, v, cost, in_best, width, False
-            u, v, cost, in_best, width = u[mask], v[mask], cost[mask], in_best[mask], width[mask]
-            ids = ids[mask]
+            if not mask.all():
+                u, v, cost, in_best, width = u[mask], v[mask], cost[mask], in_best[mask], width[mask]
+                ids = ids[mask]
     return u, v, cost, in_best, width, True
