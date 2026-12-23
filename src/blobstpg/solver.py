@@ -16,6 +16,11 @@ from scipy.sparse.linalg import splu
 
 from .graph import tree_cost
 
+try:
+    from . import compiled
+except ImportError:  # numba is optional: the scipy path does the same work
+    compiled = None
+
 
 def sink_probabilities(G: np.ndarray, terminals: np.ndarray, mode: str) -> np.ndarray:
     """``uniform``, or ``weighted``: the shorter the edges around a terminal, the likelier."""
@@ -93,6 +98,33 @@ def refine(G, tree, terminals) -> tuple[np.ndarray, np.ndarray]:
         inside[u] = inside[v] = True
 
 
+def reachable(n, u, v, terminals):
+    """Whether the terminals are in one piece, and the mask of the edges of their piece."""
+    _, part = connected_components(sp.coo_matrix((np.ones(len(u)), (u, v)), shape=(n, n)), directed=False)
+    return not (part[terminals] != part[terminals[0]]).any(), part[u] == part[terminals[0]]
+
+
+def _grow_python(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, ageing):
+    """The step loop without Numba, same contract as ``compiled.grow``."""
+    decay = "ageing" if ageing else "constant"
+    for k, sink in enumerate(sinks):
+        step = first + k
+        p = pressures(n, u, v, width / cost, terminals, sink)
+        flow = np.abs(p[u] - p[v]) * width / cost
+        width = np.maximum(0, alpha * flow + survival(step, mu, decay) * width)
+        if cost.sum() < best_cost:
+            in_best[:] = True
+        width *= np.where(in_best, 1 + delta, 1 - delta)
+        if (width < epsilon).any():
+            keep = width >= epsilon
+            u, v, cost, in_best, width = u[keep], v[keep], cost[keep], in_best[keep], width[keep]
+            ok, mask = reachable(n, u, v, terminals)
+            if not ok:
+                return u, v, cost, in_best, width, False
+            u, v, cost, in_best, width = u[mask], v[mask], cost[mask], in_best[mask], width[mask]
+    return u, v, cost, in_best, width, True
+
+
 def simulate(
     G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, on_step=None
 ):
@@ -101,7 +133,10 @@ def simulate(
     ``best`` is the best tree of the previous rounds. While the living network costs more than it,
     its edges are reinforced by ``1 + delta`` and the others weakened by ``1 - delta``.
     ``on_step(matrix, step)`` is called every 10 steps and on the final tree.
+    The steps run in one compiled call (in chunks of 10 steps when ``on_step`` is given).
     """
+    if decay not in ("ageing", "constant"):
+        raise ValueError(f"unknown decay: {decay}")
     n = len(G)
     rng = np.random.default_rng(seed)
     terminals = np.array(sorted(terminals))
@@ -111,51 +146,40 @@ def simulate(
     in_best = np.isfinite(best[u, v]) if best is not None else np.ones(len(u), bool)
     best_cost = tree_cost(G, best) if best is not None else np.inf
     width = np.full(len(u), rng.uniform(0.5, 1))
+    sinks = np.array([rng.choice(terminals, p=p_sink) for _ in range(K)], dtype=np.int64)
 
-    def matrix():
+    def matrix(u, v, width):
         M = np.full((n, n), np.inf)
         M[u, v] = M[v, u] = width
         return M
 
-    def select(mask):
-        nonlocal u, v, cost, in_best, width
-        u, v, cost, in_best, width = u[mask], v[mask], cost[mask], in_best[mask], width[mask]
-
-    def drop_unreachable():
-        """Forget the tubes cut off from the terminals. False when the terminals are split."""
-        _, part = connected_components(sp.coo_matrix((width, (u, v)), shape=(n, n)), directed=False)
-        if (part[terminals] != part[terminals[0]]).any():
-            return False
-        select(part[u] == part[terminals[0]])
-        return True
-
     nothing = np.full((n, n), np.inf)
-    if not drop_unreachable():
+    ok, mask = reachable(n, u, v, terminals)
+    if not ok:
         return nothing
+    u, v, cost, in_best, width = u[mask], v[mask], cost[mask], in_best[mask], width[mask]
     if on_step:
-        on_step(matrix(), 0)
-    for step in range(K):
-        sink = rng.choice(terminals, p=p_sink)
-        p = pressures(n, u, v, width / cost, terminals, sink)
-        flow = np.abs(p[u] - p[v]) * width / cost
-        width = np.maximum(0, alpha * flow + survival(step, mu, decay) * width)
-        if cost.sum() < best_cost:
-            in_best[:] = True
-        width *= np.where(in_best, 1 + delta, 1 - delta)
-        if (width < epsilon).any():
-            select(width >= epsilon)
-            if not drop_unreachable():
-                return nothing
-        if on_step and (step + 1) % 10 == 0:
-            on_step(matrix(), step + 1)
+        on_step(matrix(u, v, width), 0)
+    grow = compiled.grow if compiled is not None else _grow_python
+    chunk = 10 if on_step else max(K, 1)
+    for first in range(0, K, chunk):
+        part = sinks[first : first + chunk]
+        u, v, cost, in_best, width, ok = grow(
+            n, u, v, cost, in_best, width, terminals, part, first, alpha, mu, delta, epsilon, best_cost, decay == "ageing"
+        )
+        if not ok:
+            return nothing
+        if on_step and (first + len(part)) % 10 == 0:
+            on_step(matrix(u, v, width), first + len(part))
 
     # Widest spanning tree: a minimum spanning tree on the reversed conductivities.
     reversed_width = sp.csr_matrix((width.max() + 1 - width, (u, v)), shape=(n, n))
     kept = minimum_spanning_tree(reversed_width).tocoo()
     in_tree = np.isin(u * n + v, np.minimum(kept.row, kept.col) * n + np.maximum(kept.row, kept.col))
-    select(in_tree)
-    select(prune(n, u, v, terminals))
-    tree = matrix()
+    u, v, width = u[in_tree], v[in_tree], width[in_tree]
+    keep = prune(n, u, v, terminals)
+    u, v, width = u[keep], v[keep], width[keep]
+    tree = matrix(u, v, width)
     if polish:
         a, b = refine(G, tree, terminals)
         # An edge brought back from the cut ones gets the width of a tube carrying one unit.
