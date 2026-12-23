@@ -9,9 +9,16 @@ import numpy as np
 from numba import njit
 
 
+MAX_DEGREE = 3  # nodes with at most this many tubes are eliminated: dead ends, chains and stars
+
+
 @njit(cache=True)
 def solve_pressures(n, u, v, conductance, terminals, sink):
-    """Each terminal but the sink injects 1, the sink takes the total, terminals[0] is at 0."""
+    """Each terminal but the sink injects 1, the sink takes the total, terminals[0] is at 0.
+
+    Eliminating a node x with tubes g_i to its neighbours i (total G) gives p_x = (b_x + sum g_i p_i) / G,
+    and adds to the neighbours a tube g_i g_j / G between each pair and an injection g_i b_x / G.
+    """
     ground = terminals[0]
     W = np.zeros((n, n))
     deg = np.zeros(n, np.int64)
@@ -26,59 +33,50 @@ def solve_pressures(n, u, v, conductance, terminals, sink):
     b[sink] = 1.0 - len(terminals)
 
     eliminated = np.zeros(n, np.bool_)
-    stack = np.empty(3 * n + 1, np.int64)
+    stack = np.empty((MAX_DEGREE + 1) * n + 1, np.int64)
     top = 0
     for x in range(n):
-        if 1 <= deg[x] <= 2:
+        if 1 <= deg[x] <= MAX_DEGREE:
             stack[top] = x
             top += 1
     rec_node = np.empty(n, np.int64)
-    rec_a = np.empty(n, np.int64)
-    rec_c = np.empty(n, np.int64)
-    rec_g1 = np.empty(n)
-    rec_g2 = np.empty(n)
     rec_inj = np.empty(n)
+    rec_total = np.empty(n)
+    rec_nb = np.empty((n, MAX_DEGREE), np.int64)
+    rec_g = np.empty((n, MAX_DEGREE))
+    rec_deg = np.empty(n, np.int64)
     count = 0
     while top > 0:
         top -= 1
         x = stack[top]
-        if eliminated[x] or x == ground or not 1 <= deg[x] <= 2:
+        if eliminated[x] or x == ground or not 1 <= deg[x] <= MAX_DEGREE:
             continue
-        a, c = -1, -1
+        r, k, total = count, 0, 0.0
         for j in range(n):
             if W[x, j] > 0:
-                if a < 0:
-                    a = j
-                else:
-                    c = j
-        rec_node[count], rec_a[count], rec_c[count] = x, a, c
-        rec_inj[count] = b[x]
-        rec_g1[count] = W[x, a]
-        W[x, a] = W[a, x] = 0.0
-        deg[a] -= 1
-        if c < 0:
-            rec_g2[count] = 0.0
-            b[a] += b[x]
-        else:
-            g1, g2 = rec_g1[count], W[x, c]
-            rec_g2[count] = g2
-            total = g1 + g2
-            b[a] += g1 * b[x] / total
-            b[c] += g2 * b[x] / total
-            W[x, c] = W[c, x] = 0.0
-            deg[c] -= 1
-            e = g1 * g2 / total
-            if W[a, c] > 0:
-                W[a, c] += e
-                W[c, a] += e
-            else:
-                W[a, c] = W[c, a] = e
-                deg[a] += 1
-                deg[c] += 1
-            stack[top] = c
+                rec_nb[r, k] = j
+                rec_g[r, k] = W[x, j]
+                total += W[x, j]
+                k += 1
+        rec_node[r], rec_inj[r], rec_total[r], rec_deg[r] = x, b[x], total, k
+        for i in range(k):
+            a = rec_nb[r, i]
+            b[a] += rec_g[r, i] * b[x] / total
+            W[x, a] = W[a, x] = 0.0
+            deg[a] -= 1
+            stack[top] = a
             top += 1
-        stack[top] = a
-        top += 1
+        for i in range(k):
+            for j in range(i + 1, k):
+                a, c = rec_nb[r, i], rec_nb[r, j]
+                e = rec_g[r, i] * rec_g[r, j] / total
+                if W[a, c] > 0:
+                    W[a, c] += e
+                    W[c, a] += e
+                else:
+                    W[a, c] = W[c, a] = e
+                    deg[a] += 1
+                    deg[c] += 1
         deg[x] = 0
         eliminated[x] = True
         count += 1
@@ -108,12 +106,10 @@ def solve_pressures(n, u, v, conductance, terminals, sink):
             if index[x] >= 0:
                 p[x] = core[index[x]]
     for r in range(count - 1, -1, -1):
-        x, a, c = rec_node[r], rec_a[r], rec_c[r]
-        if c < 0:
-            p[x] = p[a] + rec_inj[r] / rec_g1[r]
-        else:
-            g1, g2 = rec_g1[r], rec_g2[r]
-            p[x] = (rec_inj[r] + g1 * p[a] + g2 * p[c]) / (g1 + g2)
+        s = rec_inj[r]
+        for i in range(rec_deg[r]):
+            s += rec_g[r, i] * p[rec_nb[r, i]]
+        p[rec_node[r]] = s / rec_total[r]
     return p
 
 
