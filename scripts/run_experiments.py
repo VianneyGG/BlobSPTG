@@ -45,6 +45,11 @@ def load(name):
     return load_stein(ROOT / "data" / f"stein{name}.txt")
 
 
+def warm():
+    """Load the compiled code before any clock starts; the very first time, compile it."""
+    simulate(*load("b1"), 60, 0.15, 1.0, 0.0, 1e-3, "weighted", "ageing", True, 0)
+
+
 def gap(name, cost):
     return 100 * (cost / OPTIMA[name[0]][int(name[1:]) - 1] - 1)
 
@@ -131,14 +136,14 @@ def speed(pool):
 
 
 def workers(pool):
-    """Wall time of 64 simulations of b18 against the number of processes."""
-    G, terminals = load("b18")
+    """Wall time of 512 simulations of c1 against the number of processes, start of the processes included."""
+    G, terminals = load("c1")
     rows = []
     for w in [1, 2, 4, 8, 16]:
         if w <= (os.cpu_count() or 1):
             start = time.perf_counter()
-            MS3_PO(G, terminals, M=64, K=200, workers=w, seed=0)
-            rows.append(dict(workers=w, simulations=64, seconds=time.perf_counter() - start))
+            MS3_PO(G, terminals, M=512, K=200, workers=w, seed=0)
+            rows.append(dict(workers=w, simulations=512, seconds=time.perf_counter() - start))
     return rows
 
 
@@ -170,7 +175,7 @@ def compare(pool):
     """Classical algorithms against this one, single-threaded. The two that restart get 2 s, the exact one 20 s."""
     jobs = [(n, m, s) for n in C[::-1] + B for m in ("mould", "local_search") for s in range(3)]
     jobs += [(n, m, 0) for n in C[::-1] + B for m in ("cutting_planes", "shortest_paths", "kou")]
-    with Pool(6) as few:  # fewer processes than cores, so that they do not slow each other
+    with Pool(6, initializer=warm) as few:  # fewer processes than cores, so that they do not slow each other
         return few.map(one_rival, jobs, chunksize=1)
 
 
@@ -207,6 +212,7 @@ EXPERIMENTS = [quality, larger, parameters, evolution, speed, workers, compare, 
 
 
 def main():
+    warm()
     names = sys.argv[1:] or [f.__name__ for f in EXPERIMENTS if f is not original]
     out = ROOT / "docs" / "data"
     out.mkdir(parents=True, exist_ok=True)
@@ -214,7 +220,7 @@ def main():
         if f.__name__ not in names:
             continue
         start = time.perf_counter()
-        with Pool(WORKERS) as pool:
+        with Pool(WORKERS, initializer=warm) as pool:
             rows = f(pool)
         with open(out / f"{f.__name__}.csv", "w", newline="") as handle:
             writer = csv.DictWriter(handle, rows[0], lineterminator="\n")

@@ -127,5 +127,24 @@ Not done: tuning on dense graphs. It would need a new test set, since C has now 
 
 ### Stop (03:15)
 
-The computer stayed on battery: 17 % left, close to the 15 % limit set at the start. Round 5 was not run.
-Left for a day on mains: re-measure `docs/data/` and the figures with the new solver.
+The computer stayed on battery: 17 % left, close to the 15 % limit set at the start. Round 5 was not run that night.
+
+### Round 5, on mains (23 December), by the lead alone
+
+On mains the starting point itself is about twice as fast, so times are not comparable with the rounds
+above; gains are. Gains over the state kept after round 4, full judge.
+
+| Step, cumulated | Mean | Worst | Outcome |
+|---|---|---|---|
+| Matrix stored in elimination order with the list of cells to update, connectivity check that stops early | 23.3 % | 20.0 % | kept |
+| Conjugate gradient with a symmetric Gauss-Seidel preconditioner (Eisenstat's trick) | 26.9 % | 17.1 % | kept: iterations halved, but it was used too often on sparse500 |
+| Switch between the two solvers re-tuned, less copying | 32.7 % | 21.0 % | kept: 1.4, 10.7, 18.9, 34.8, 1.2 and 8.8 ms |
+
+63/63 same trees, early and final. Pressures agree with a dense solve to 2e-10 or better on 120 random cases.
+
+Parallel runs. With such short simulations, `workers` no longer helped: 512 simulations of c1 took 2.1 s with
+one process and 2.0 s with 16, spent copying matrices. Simulations now travel in batches that send back only
+their best tree: 1.6 s with one process, 0.37 s with 16, same result.
+
+All of `docs/data/`, the figures, the page and the notebook were then measured again, first version and rivals
+included. The hyperparameter search was not run again; its equal-time comparison dates from round 4.

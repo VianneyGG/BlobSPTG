@@ -215,8 +215,15 @@ def simulate(
     return tree
 
 
-def _simulate(args):
-    return simulate(*args)
+def _best_of(batch):
+    """Cheapest tree of a batch of simulations and its cost, the first one if several are equal."""
+    before, seeds, after = batch
+    best, best_cost = None, np.inf
+    for seed in seeds:
+        tree = simulate(*before, seed, *after)
+        if best is None or tree_cost(before[0], tree) < best_cost:
+            best, best_cost = tree, tree_cost(before[0], tree)
+    return best, best_cost
 
 
 def MS3_PO(
@@ -251,17 +258,18 @@ def MS3_PO(
     pool = Pool(workers) if workers > 1 else None
     try:
         for r, round_seed in enumerate(np.random.SeedSequence(seed).spawn(rounds)):
-            jobs = [
-                (G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, s, best if r else None, lifetime)
-                for s in round_seed.spawn(M)
-            ]
+            before = (G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish)
+            after = (best if r else None, lifetime)
+            seeds = round_seed.spawn(M)
+            found = []
             if step_callback and r == 0:
-                trees = [simulate(*jobs.pop(0), on_step=step_callback)]
-            else:
-                trees = []
-            trees += pool.map(_simulate, jobs, chunksize=1) if pool else map(_simulate, jobs)
-            for tree in trees:
-                if (cost := tree_cost(G, tree)) < best_cost:
+                tree = simulate(*before, seeds.pop(0), *after, on_step=step_callback)
+                found.append((tree, tree_cost(G, tree)))
+            size = -(-len(seeds) // (4 * workers)) or 1  # few batches: each one carries whole matrices
+            batches = [(before, seeds[i : i + size], after) for i in range(0, len(seeds), size)]
+            found += pool.map(_best_of, batches, chunksize=1) if pool else map(_best_of, batches)
+            for tree, cost in found:
+                if cost < best_cost:
                     best, best_cost = tree, cost
     finally:
         if pool:
