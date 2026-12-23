@@ -12,6 +12,9 @@ import numpy as np
 from numba import njit
 
 REPLAN = 0.8  # rebuild the plan when this share of its edges is left
+CG_TOL = 1e-10  # relative residual at which conjugate gradient stops
+CG_MAX = 200  # iterations allowed before the plan takes over for that step
+CG_START = 100  # first guess of the iterations, then the last count
 
 
 @njit(cache=True)
@@ -202,12 +205,70 @@ def reachable(n, u, v, terminals):
 
 
 @njit(cache=True)
+def _laplacian(u, v, g, q, Aq, ground):
+    """``Aq = L q`` restricted to the nodes but the grounded one (its row is zero)."""
+    Aq[:] = 0.0
+    for e in range(len(u)):
+        f = g[e] * (q[u[e]] - q[v[e]])
+        Aq[u[e]] += f
+        Aq[v[e]] -= f
+    Aq[ground] = 0.0
+
+
+@njit(cache=True)
+def cg_solve(u, v, g, terminals, sink, ground, x, work, maxit):
+    """Pressures by Jacobi-preconditioned conjugate gradient, same injections as ``solve_pressures``.
+
+    Returns (converged, iterations). ``work`` holds six node-sized arrays reused between steps.
+    """
+    d, b, r, z, q, Aq = work
+    d[:] = 0.0
+    for e in range(len(u)):
+        d[u[e]] += g[e]
+        d[v[e]] += g[e]
+    b[:] = 0.0
+    for t in terminals:
+        if d[t] > 0:
+            b[t] = 1.0
+    if d[sink] > 0:
+        b[sink] = 1.0 - len(terminals)
+    b[ground] = 0.0
+    for i in range(len(d)):
+        if d[i] == 0:  # no tube: the trivial equation p = 0, b is 0 there
+            d[i] = 1.0
+    x[:] = 0.0
+    r[:] = b
+    nb = np.sqrt(b @ b)
+    z[:] = r / d
+    q[:] = z
+    rz = r @ z
+    for it in range(maxit):
+        if np.sqrt(r @ r) <= CG_TOL * nb:
+            return True, it
+        _laplacian(u, v, g, q, Aq, ground)
+        a = rz / (q @ Aq)
+        for i in range(len(x)):
+            x[i] += a * q[i]
+            r[i] -= a * Aq[i]
+        z[:] = r / d
+        rz_new = r @ z
+        beta = rz_new / rz
+        for i in range(len(q)):
+            q[i] = z[i] + beta * q[i]
+        rz = rz_new
+    return bool(np.sqrt(r @ r) <= CG_TOL * nb), maxit
+
+
+@njit(cache=True)
 def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, ageing):
     """One step per sink, numbered from ``first``. False in the last slot when the terminals split."""
     ground = terminals[0]
     plan = build_plan(n, u, v, ground)
     plan_edges = len(u)
     ids = np.arange(len(u))
+    work = (np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n))
+    p_cg = np.zeros(n)
+    iters = CG_START
     for k in range(len(sinks)):
         step = first + k
         if len(u) < REPLAN * plan_edges:
@@ -215,7 +276,15 @@ def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delt
             plan_edges = len(u)
             ids = np.arange(len(u))
         g = width / cost
-        p = solve_pressures(plan, ids, g, terminals, sinks[k])
+        # CG costs about 3 operations per edge and 5 per node, per iteration; the plan a Cholesky of its core
+        core = len(plan[3])
+        converged = False
+        if iters * (3 * len(u) + 5 * n) < core**3 / 3:
+            converged, iters = cg_solve(u, v, g, terminals, sinks[k], ground, p_cg, work, CG_MAX)
+        if converged:
+            p = p_cg
+        else:
+            p = solve_pressures(plan, ids, g, terminals, sinks[k])
         flow = np.abs(p[u] - p[v]) * g
         if ageing:
             survival = np.exp(-(step - 10) / 100) if step > 10 else 0.5
