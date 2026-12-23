@@ -75,3 +75,18 @@ Lessons. Banded solvers, reverse Cuthill-McKee and other `splu` options bring no
 Numba's cache breaks when one source file is imported under two package names: the judge now runs each
 version in its own process. Drawing the sinks in one call gives the same draws and saves 4 ms.
 What is left: the n x n matrix scanned at every step, and the dense core of the first 30 steps.
+
+### Round 3, three agents in parallel (02:28 to 02:38)
+
+Python gains are over the state kept after round 2, re-measured by the lead for the kept version.
+
+| Track | Mean | Worst | Outcome |
+|---|---|---|---|
+| Elimination plan (minimum degree) kept while edges disappear, dense core by Cholesky | 52.1 % | 36.4 % | kept |
+| Low-degree elimination without a plan, Cholesky core, live nodes only | 22.9 % | -1.7 % | replaced by the line above |
+| Browser engine: low-degree elimination, dense or sparse tables (agent's run) | 61.1 % | 45.2 % | not merged yet: two solvers in one file, the plan should be ported instead |
+
+Kept state: 4, 36, 103, 202, 3 and 33 ms. 27 tests.
+
+Lessons. On dense graphs nearly all the time is the Cholesky of the core (260 to 430 nodes) during the
+first 50 steps. On the large board the plan itself costs 2 ms each time it is rebuilt.
