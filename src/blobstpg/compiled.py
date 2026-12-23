@@ -51,7 +51,7 @@ def build_plan(n, u, v, ground):
         for i in range(M):
             if alive[i] and (x < 0 or deg[i] < deg[x]):
                 x = i
-        if 2 * deg[x] > M - s:  # the core left is about as dense as it is large: stop ordering
+        if 3 * deg[x] > M - s:  # the core left is about as dense as it is large: stop ordering
             break
         order[s] = x
         s += 1
