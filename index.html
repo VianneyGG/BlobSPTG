@@ -83,25 +83,25 @@
 </section>
 
 <section class="band">
-  <h2>Classical algorithms do better, in less time</h2>
-  <p>All the methods below were run on the same machine, on one thread. The mould and the local search restart for 2 seconds per graph; the others run once.</p>
-  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="assets/compare_dark.svg"><img src="assets/compare.svg" alt="Mean gap on the B and C instances. Kou et al.: 3.4% and 6.0%. Shortest paths: 0.5% and 1.6%. Mould: 1.0% and 6.7%. Local search: 0% and 0.5%." width="960"></picture>
+  <h2>Classical algorithms still win for the time they take</h2>
+  <p>All the methods below were run on the same machine, on one thread. The mould and the local search restart for 2 seconds per graph; the others run once. On the small B graphs those 2 seconds bring the mould to 0.3%, just under the shortest-path heuristic, which needs 0.01 s. On the larger C graphs it stays well behind.</p>
+  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="assets/compare_dark.svg"><img src="assets/compare.svg" alt="Mean gap on the B and C instances. Kou et al.: 3.4% and 6.0%. Shortest paths: 0.5% and 1.6%. Mould: 0.3% and 4.2%. Local search: 0% and 0.4%." width="960"></picture>
   <figcaption>Mean gap to the published optimum. Restarting methods: three repeats per graph.</figcaption></figure>
   <div class="scroll"><table>
     <thead><tr><th>Method</th><th>Idea</th><th class="n">B, time</th><th class="n">C, time</th></tr></thead>
     <tbody>
-      <tr><td>Kou, Markowsky, Berman (1981)</td><td>Spanning tree on the distances between terminals; never worse than twice the optimum</td><td class="n">0.007 s</td><td class="n">0.6 s</td></tr>
-      <tr><td>Takahashi, Matsuyama (1980)</td><td>Join the nearest terminal by a shortest path, repeat; one try from each terminal</td><td class="n">0.02 s</td><td class="n">0.5 s</td></tr>
-      <tr><td>Mould, this project</td><td>Flow, feedback, final rebuild</td><td class="n">2 s</td><td class="n">2.3 s</td></tr>
+      <tr><td>Kou, Markowsky, Berman (1981)</td><td>Spanning tree on the distances between terminals; never worse than twice the optimum</td><td class="n">0.004 s</td><td class="n">0.3 s</td></tr>
+      <tr><td>Takahashi, Matsuyama (1980)</td><td>Join the nearest terminal by a shortest path, repeat; one try from each terminal</td><td class="n">0.01 s</td><td class="n">0.3 s</td></tr>
+      <tr><td>Mould, this project</td><td>Flow, feedback, final rebuild</td><td class="n">2 s</td><td class="n">2 s</td></tr>
       <tr><td>Local search, restarted</td><td>Add or remove one node at a time while the tree gets cheaper</td><td class="n">2 s</td><td class="n">2 s</td></tr>
-      <tr><td>Directed cuts (exact)</td><td>Linear program; proves the optimum on all 18 B graphs and 16 of the 20 C graphs within about 20 s</td><td class="n">0.3 s</td><td class="n">10 s</td></tr>
+      <tr><td>Directed cuts (exact)</td><td>Linear program; proves the optimum on all 18 B graphs and 16 of the 20 C graphs within about 20 s</td><td class="n">0.2 s</td><td class="n">8 s</td></tr>
     </tbody></table></div>
   <div class="pair">
     <div><h3>The best of 2022-2023 are far ahead</h3>
       <p>The heuristic of <a href="https://arxiv.org/abs/1412.2787">Pajor, Uchoa and Werneck</a> (2014, published in 2017) reports the optimum on every B graph in 0.004 s on average and on every C graph in 0.05 s. It combines fast local searches with restarts.</p>
       <p>On the exact side, SCIP-Jack with the reductions of <a href="https://doi.org/10.1007/s10107-021-01757-5">Rehfeldt and Koch</a> (2021, in print 2023) reports beating the previous best solvers on many benchmark sets. These are the authors' figures, from other machines; neither program was run here.</p></div>
     <div><h3>Where the mould falls behind</h3>
-      <p>Dense graphs with many terminals. With 12,500 edges and 83 to 250 terminals, the best of 10 simulations is still 11 to 13% above the optimum. With 5 terminals it finds the optimum on three graphs out of four.</p>
+      <p>Dense graphs with many terminals. With 12,500 edges and 83 to 250 terminals, the best of 10 simulations is still 11 to 14% above the optimum. With 5 terminals it finds the optimum on three graphs out of four.</p>
       <p>Its interest is elsewhere: simple physical rules, with no notion of a tree, get close to the answer of a hard problem.</p></div>
   </div>
 </section>
@@ -117,9 +117,9 @@
         <li><b>M ignored</b> by the single-process solver.</li>
       </ul>
       <p>On the B graphs, one simulation of 200 steps was 16.9% above the optimum. In the rewritten solver, without the leak, it is 9.2%, and 2.9% with the final step.</p>
-      <p>Solving on edge lists instead of dense matrices also makes a step 8 to 36 times faster, depending on the graph.</p>
+      <p>A step is also 69 to 184 times faster, depending on the graph: edge lists instead of dense matrices, a compiled loop, and a linear solver that reuses its work from one step to the next.</p>
     </div>
-    <figure style="margin-top:0"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/speed_dark.svg"><img src="assets/speed.svg" alt="Milliseconds per step against the number of edges, on log scales. First version: 1.9 ms at 63 edges to 49 ms at 12,500. This version: 0.24 ms to 5 ms on the same graphs." width="760"></picture>
+    <figure style="margin-top:0"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/speed_dark.svg"><img src="assets/speed.svg" alt="Milliseconds per step against the number of edges, on log scales. First version: 1.1 ms at 63 edges to 26 ms at 12,500. This version: 0.02 ms to 0.23 ms on the same graphs." width="760"></picture>
     <figcaption>Time per step on ten OR-Library graphs, of which seven were also run with the first version.</figcaption></figure>
   </div>
 </section>

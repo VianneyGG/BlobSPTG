@@ -13,9 +13,10 @@ authors = [{ name = "VianneyGG" }]
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
 
 [project.optional-dependencies]
+fast = ["numba>=0.60"]
 gui = ["pygame>=2.5", "networkx>=3.0"]
 analysis = ["jupyter", "matplotlib>=3.7", "networkx>=3.0", "pandas>=2.0"]
-dev = ["pytest", "ruff"]
+dev = ["numba>=0.60", "pytest", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

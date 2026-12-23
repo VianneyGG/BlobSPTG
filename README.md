@@ -14,8 +14,9 @@ Given a graph and a few *terminals*, the Steiner tree problem asks for the cheap
 *Gap* is the extra cost over the published optimum, on the OR-Library graphs: series B (18 graphs, 50 to 100 nodes) and C (20 graphs, 500 nodes).
 
 - **One simulation ends 9.2% above the optimum on series B, and 3.0% with the final step added here.** The best of 20 is at 1.0%.
-- **Classical algorithms do better, in less time.** The shortest-path heuristic of 1980 is at 0.5% on B in 0.02 s, where the mould is at 1.0% in 2 s. On C it is 1.6% against 6.7%.
-- **The mould is weakest on dense graphs with many terminals**: 11 to 13% above the optimum on C graphs with 12,500 edges and 83 terminals or more.
+- **Restarted for 2 seconds, the mould is at 0.3% on B and 4.2% on C.** The compiled solver fits several hundred simulations in that time on the small graphs.
+- **Classical algorithms still do better for the time spent.** The shortest-path heuristic of 1980 is at 0.5% on B in 0.01 s, and at 1.6% on C in 0.3 s. A plain local search is at 0.0% and 0.4% in the same 2 seconds.
+- **The mould is weakest on dense graphs with many terminals**: 11 to 14% above the optimum on C graphs with 12,500 edges and 83 terminals or more, best of 10 simulations.
 
 <p align="center">
   <picture>
@@ -49,17 +50,17 @@ Everything in this figure ran on the same machine, on one thread. The mould and 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/compare_dark.svg">
-    <img src="assets/compare.svg" alt="Mean gap on the B and C instances. Kou et al.: 3.4% and 6.0%. Shortest paths: 0.5% and 1.6%. Mould: 1.0% and 6.7%. Local search: 0% and 0.5%." width="820">
+    <img src="assets/compare.svg" alt="Mean gap on the B and C instances. Kou et al.: 3.4% and 6.0%. Shortest paths: 0.5% and 1.6%. Mould: 0.3% and 4.2%. Local search: 0% and 0.4%." width="820">
   </picture>
 </p>
 
 | Method | Gap on B | Time on B | Gap on C | Time on C |
 |---|---:|---:|---:|---:|
-| Kou, Markowsky, Berman (1981) | 3.4% | 0.007 s | 6.0% | 0.6 s |
-| Shortest paths, Takahashi and Matsuyama (1980) | 0.5% | 0.02 s | 1.6% | 0.5 s |
-| Mould, this project | 1.0% | 2 s | 6.7% | 2.3 s |
-| Local search, restarted | 0.0% | 2 s | 0.5% | 2 s |
-| Directed cuts, exact (Wong, 1984) | proven on 18 of 18 | 0.3 s | proven on 16 of 20 | 10 s |
+| Kou, Markowsky, Berman (1981) | 3.4% | 0.004 s | 6.0% | 0.3 s |
+| Shortest paths, Takahashi and Matsuyama (1980) | 0.5% | 0.01 s | 1.6% | 0.3 s |
+| Mould, this project | 0.3% | 2 s | 4.2% | 2 s |
+| Local search, restarted | 0.0% | 2 s | 0.4% | 2 s |
+| Directed cuts, exact (Wong, 1984) | proven on 18 of 18 | 0.2 s | proven on 16 of 20 | 8 s |
 
 The best programs of 2022-2023 are much further ahead. These are the authors' figures, on other machines; neither program was run here.
 
@@ -77,14 +78,31 @@ The paper behind MS³-PO reports 0.03% on series B, with up to a million evaluat
 | The best tree was never passed to the next round | The evolution mode had no effect |
 | `MS3_PO` ignored `M` | Only one simulation was run |
 
-Solving on edge lists rather than dense matrices also makes a step 8 to 36 times faster.
+A step is now 69 to 184 times faster than in the first version, depending on the graph. Three things make most of the difference: edge lists instead of dense matrices, a step loop compiled with Numba that keeps the elimination order of the linear system from one step to the next, and conjugate gradient on dense graphs. The final trees are the same with and without the compiled loop on the 63 runs used to check it. The log of this work, with what failed, is in [`docs/night/JOURNAL.md`](docs/night/JOURNAL.md).
+
+### Tuned parameters
+
+A Bayesian search (300 trials, 60 generated graphs, equal computing time, on the solver as it was before the last speed-up) found a setting with shorter simulations on small graphs. Mean gap above the best known cost, five repeats per graph:
+
+| Graphs | Defaults | Tuned | Difference, 95% interval |
+|---|---|---|---|
+| 120 new generated graphs | 3.58% | 2.36% | 0.78 to 1.70 points better |
+| OR-Library B, 18 graphs | 1.49% | 0.94% | 0.13 to 1.05 points better |
+| OR-Library C, 20 graphs | 5.86% | 6.08% | no clear difference (1.75 worse to 1.52 better), worse on 15 graphs |
+
+It helps on sparse graphs, with about two edges per node or fewer, and on boards. It does not on dense ones, which the search hardly saw, so the defaults stay as they are. To use it:
+
+```python
+K = round(60 * (len(G) / 200) ** 0.473)
+MS3_PO(G, terminals, M=20, K=K, alpha=0.377, epsilon=0.026, lifetime=356, sink_mode="uniform")
+```
 
 ## Use it
 
 ```bash
 git clone https://github.com/VianneyGG/BlobSPTG.git
 cd BlobSPTG
-pip install -e .
+pip install -e .[fast]    # without [fast] it works too, more slowly: no Numba
 ```
 
 ```python
@@ -105,10 +123,11 @@ python -m blobstpg.gui_pygame
 ## Repo map
 
 ```
-src/blobstpg/    solver.py (the algorithm), graph.py (graphs and files), gui_pygame.py
+src/blobstpg/    solver.py (the algorithm), compiled.py (its fast loop), graph.py (graphs and files), gui_pygame.py
 index.html       the playground and the story; assets/ holds its engine, styles and figures
 notebooks/       analysis.ipynb, every figure
-scripts/         run_experiments.py (writes docs/data/), rivals.py, build_instances.py
+scripts/         run_experiments.py (writes docs/data/), rivals.py, build_instances.py, bench_engine.js
+night/           measuring script and parameter search of the second pass
 data/            78 graphs of the OR-Library (J. E. Beasley): series B, C, D, E
 tests/           the solver, and the browser engine against the solver
 ```
