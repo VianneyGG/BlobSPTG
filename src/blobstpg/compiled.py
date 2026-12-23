@@ -58,11 +58,13 @@ def build_plan(n, u, v, ground):
         alive[x] = False
         nbrs = np.flatnonzero(adj[x] & alive)
         for a in nbrs:
-            for b in nbrs:
-                if a != b:
-                    adj[a, b] = True
+            deg[a] -= 1  # x leaves
         for a in nbrs:
-            deg[a] = np.sum(adj[a] & alive)
+            for b in nbrs:
+                if a < b and not adj[a, b]:  # a fill edge: both ends gain one neighbour
+                    adj[a, b] = adj[b, a] = True
+                    deg[a] += 1
+                    deg[b] += 1
     order = order[:s].copy()
     core = np.flatnonzero(alive)
 
@@ -84,6 +86,12 @@ def build_plan(n, u, v, ground):
             if adj[x, i] and rank[i] > rank[x]:
                 later[x, later_n[x]] = i
                 later_n[x] += 1
+    c = len(core)
+    core_slot = np.full(c * c, nslot, np.int64)  # nslot: the extra zero of ``val``
+    for a in range(c):
+        for b in range(c):
+            if slot[core[a], core[b]] >= 0:
+                core_slot[a * c + b] = slot[core[a], core[b]]
     return (
         nodes,
         pos,
@@ -94,10 +102,10 @@ def build_plan(n, u, v, ground):
         later_n,
         ea,
         eb,
-        np.zeros(nslot),
+        np.zeros(nslot + 1),
         np.zeros(M),
         np.zeros(M),
-        np.zeros((len(core), len(core))),
+        core_slot,
     )
 
 
@@ -108,7 +116,7 @@ def solve_pressures(plan, ids, g, terminals, sink):
     ``ids[i]`` is the plan edge of the current edge i, whose conductance is ``g[i]``. Each terminal but
     the sink injects 1, the sink takes the total. A node without tubes gets the trivial equation p = 0.
     """
-    nodes, pos, order, core, slot, later, later_n, ea, eb, val, rhs, pr, C = plan
+    nodes, pos, order, core, slot, later, later_n, ea, eb, val, rhs, pr, core_slot = plan
     n = len(pos)
     val[:] = 0.0
     for i in range(len(ids)):
@@ -143,12 +151,8 @@ def solve_pressures(plan, ids, g, terminals, sink):
                 val[slot[i, j]] -= m * val[slot[x, j]]
 
     c = len(core)
-    for a in range(c):
-        for b in range(c):
-            sl = slot[core[a], core[b]]
-            C[a, b] = val[sl] if sl >= 0 else 0.0
     if c > 0:
-        L = np.linalg.cholesky(C)
+        L = np.linalg.cholesky(val[core_slot].reshape((c, c)))
         for a in range(c):
             pr[core[a]] = rhs[core[a]]
         for a in range(c):
