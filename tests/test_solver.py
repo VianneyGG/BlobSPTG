@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from blobstpg import MS3_PO, adjacency, load_stein, tree_cost
+from blobstpg import MS3_PO, adjacency, load_stein, solver, tree_cost
 from blobstpg.solver import pressures, sink_probabilities
 
 DATA = Path(__file__).parent.parent / "data"
@@ -72,9 +72,7 @@ def test_pressures_match_a_dense_solve():
 def test_weighted_sink_prefers_short_neighbourhoods():
     G = adjacency(4, [(0, 1, 1), (1, 2, 3), (2, 3, 6)])
     # Incident lengths of 0, 2 and 3 are 1, 9 and 6: the probabilities swap the extremes.
-    np.testing.assert_allclose(
-        sink_probabilities(G, np.array([0, 2, 3]), "weighted"), [9 / 16, 1 / 16, 6 / 16]
-    )
+    np.testing.assert_allclose(sink_probabilities(G, np.array([0, 2, 3]), "weighted"), [9 / 16, 1 / 16, 6 / 16])
 
 
 def test_parallel_runs_are_reproducible_and_distinct():
@@ -106,3 +104,14 @@ def test_step_callback_follows_the_run_to_the_final_tree():
     tree = MS3_PO(G, terminals, K=30, seed=0, step_callback=lambda M, k: steps.append((k, len(edges_of(M)))))
     assert [k for k, _ in steps] == [0, 10, 20, 30, 31]
     assert steps[0][1] == 63 and steps[-1][1] == len(edges_of(tree))
+
+
+@pytest.mark.parametrize("decay", ["ageing", "constant"])
+@pytest.mark.parametrize("name", ["b1", "b18", "c5"])
+def test_compiled_loop_matches_the_plain_one(name, decay, monkeypatch):
+    pytest.importorskip("numba")
+    G, terminals = load_stein(DATA / f"stein{name}.txt")
+    options = dict(K=40, rounds=2, decay=decay, polish=False, mu=0.5, seed=3)
+    fast = MS3_PO(G, terminals, **options)
+    monkeypatch.setattr(solver, "compiled", None)
+    assert np.allclose(MS3_PO(G, terminals, **options), fast, rtol=1e-7)

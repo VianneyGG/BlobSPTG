@@ -58,3 +58,20 @@ a sparse elimination in a good order is almost linear: this does what B wanted, 
 Fixing one node to zero for good, whatever the sink, only shifts the pressures and keeps the same matrix pattern.
 Final widths drift between exact solvers (rounding), so the judge now compares the trees after 60
 steps to 1e-6 and the mean final cost.
+
+### Round 2, three agents in parallel (02:16 to 02:29)
+
+All numbers re-measured by the lead with the full judge, except the sparse factorisation (agent's run).
+
+| Track | Mean | Worst | Outcome |
+|---|---|---|---|
+| Numpy and scipy only: grounded node, dense Cholesky below 300 nodes | 23.5 % | 3.5 % | kept, used when Numba is missing |
+| Whole loop in Numba, nodes of degree 5 or less eliminated, dense core | 70.0 % | 39.9 % | kept |
+| Sparse LDL^T in Numba, order kept while edges disappear | 63.6 % | 53.7 % | not merged as is; better than the loop on large boards (81 ms against 135), goes to round 3 |
+
+Kept state: 71 % mean, worst 39.5 %, 63/63 same trees, 27 tests. Times: 8, 107, 208, 326, 5 and 139 ms.
+
+Lessons. Banded solvers, reverse Cuthill-McKee and other `splu` options bring nothing.
+Numba's cache breaks when one source file is imported under two package names: the judge now runs each
+version in its own process. Drawing the sinks in one call gives the same draws and saves 4 ms.
+What is left: the n x n matrix scanned at every step, and the dense core of the first 30 steps.

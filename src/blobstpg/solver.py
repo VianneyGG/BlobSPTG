@@ -11,6 +11,7 @@ from multiprocessing import Pool
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.linalg import lapack
 from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 from scipy.sparse.linalg import splu
 
@@ -20,6 +21,8 @@ try:
     from . import compiled
 except ImportError:  # numba is optional: the scipy path does the same work
     compiled = None
+
+DENSE_LIMIT = 300  # below this many nodes, a dense solve beats the sparse one
 
 
 def sink_probabilities(G: np.ndarray, terminals: np.ndarray, mode: str) -> np.ndarray:
@@ -46,21 +49,38 @@ def survival(step: int, mu: float, decay: str) -> float:
 
 
 def pressures(n, u, v, conductance, terminals, sink) -> np.ndarray:
-    """Solve Kirchhoff's law: the sink is held at 0 and every other terminal injects 1."""
-    diagonal = np.bincount(u, conductance, n) + np.bincount(v, conductance, n)
-    inflow = np.zeros(n)
-    inflow[terminals] = 1
-    # Nodes without tubes, and the sink, get the trivial equation p = 0.
-    fixed = diagonal == 0
-    fixed[sink] = True
-    diagonal[fixed], inflow[fixed] = 1, 0
-    free = ~fixed[u] & ~fixed[v]
-    a, b, g = u[free], v[free], conductance[free]
-    nodes = np.arange(n)
-    laplacian = sp.csc_matrix(
-        (np.r_[-g, -g, diagonal], (np.r_[a, b, nodes], np.r_[b, a, nodes])), shape=(n, n)
-    )
-    return splu(laplacian, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True}).solve(inflow)
+    """Solve Kirchhoff's law: every terminal injects 1 except the sink, which takes the rest.
+
+    Only pressure differences matter, so one alive node is grounded and the system is reduced
+    to the other alive nodes. The matrix does not depend on the sink. The result is shifted so that
+    the sink is at 0.
+    """
+    degree = np.bincount(u, conductance, n) + np.bincount(v, conductance, n)
+    alive = np.flatnonzero(degree)
+    index = np.full(n, -1)
+    index[alive] = np.arange(len(alive))
+    m = len(alive) - 1
+    a, b = index[u] - 1, index[v] - 1  # -1 for the grounded node
+    free = (a >= 0) & (b >= 0)
+    a, b, g = a[free], b[free], conductance[free]
+    diagonal = (np.bincount(index[u], conductance, len(alive)) + np.bincount(index[v], conductance, len(alive)))[1:]
+    inflow = np.zeros(len(alive))
+    inflow[index[terminals]] = 1
+    inflow[index[sink]] = -(len(terminals) - 1)
+    inflow = inflow[1:]
+    nodes = np.arange(m)
+    rows, cols = np.r_[a, b, nodes], np.r_[b, a, nodes]
+    data = np.r_[-g, -g, diagonal]
+    if m <= DENSE_LIMIT:
+        dense = np.zeros((m, m), order="F")
+        dense[rows, cols] = data
+        x = lapack.dposv(dense, inflow, lower=1, overwrite_a=1, overwrite_b=1)[1]
+    else:
+        laplacian = sp.csc_matrix((data, (rows, cols)), shape=(m, m))
+        x = splu(laplacian, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True}).solve(inflow)
+    p = np.zeros(n)
+    p[alive[1:]] = x
+    return p - p[sink]
 
 
 def prune(n, u, v, terminals) -> np.ndarray:
@@ -125,9 +145,7 @@ def _grow_python(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, 
     return u, v, cost, in_best, width, True
 
 
-def simulate(
-    G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, on_step=None
-):
+def simulate(G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, on_step=None):
     """One simulation. Returns the tree as a matrix of conductivities (``inf`` = no edge).
 
     ``best`` is the best tree of the previous rounds. While the living network costs more than it,
@@ -146,7 +164,8 @@ def simulate(
     in_best = np.isfinite(best[u, v]) if best is not None else np.ones(len(u), bool)
     best_cost = tree_cost(G, best) if best is not None else np.inf
     width = np.full(len(u), rng.uniform(0.5, 1))
-    sinks = np.array([rng.choice(terminals, p=p_sink) for _ in range(K)], dtype=np.int64)
+    cumulated = p_sink.cumsum()  # the same draws as K calls to rng.choice(terminals, p=p_sink)
+    sinks = terminals[(cumulated / cumulated[-1]).searchsorted(rng.random(K), side="right")]
 
     def matrix(u, v, width):
         M = np.full((n, n), np.inf)
@@ -165,7 +184,21 @@ def simulate(
     for first in range(0, K, chunk):
         part = sinks[first : first + chunk]
         u, v, cost, in_best, width, ok = grow(
-            n, u, v, cost, in_best, width, terminals, part, first, alpha, mu, delta, epsilon, best_cost, decay == "ageing"
+            n,
+            u,
+            v,
+            cost,
+            in_best,
+            width,
+            terminals,
+            part,
+            first,
+            alpha,
+            mu,
+            delta,
+            epsilon,
+            best_cost,
+            decay == "ageing",
         )
         if not ok:
             return nothing

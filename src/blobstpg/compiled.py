@@ -8,11 +8,10 @@ then the eliminated nodes are recovered in reverse order. The grounded node is n
 import numpy as np
 from numba import njit
 
-
 MAX_DEGREE = 5  # nodes with at most this many tubes are eliminated: dead ends, chains and stars
 
 
-@njit
+@njit(cache=True)
 def solve_pressures(n, u, v, conductance, terminals, sink):
     """Each terminal but the sink injects 1, the sink takes the total, terminals[0] is at 0.
 
@@ -113,7 +112,7 @@ def solve_pressures(n, u, v, conductance, terminals, sink):
     return p
 
 
-@njit
+@njit(cache=True)
 def _find(parent, x):
     while parent[x] != x:
         parent[x] = parent[parent[x]]
@@ -121,7 +120,7 @@ def _find(parent, x):
     return x
 
 
-@njit
+@njit(cache=True)
 def reachable(n, u, v, terminals):
     """Whether the terminals are in one piece, and the mask of the edges of their piece."""
     parent = np.arange(n)
@@ -137,7 +136,7 @@ def reachable(n, u, v, terminals):
     return ok, mask
 
 
-@njit
+@njit(cache=True)
 def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, ageing):
     """One step per sink, numbered from ``first``. False in the last slot when the terminals split."""
     for k in range(len(sinks)):
