@@ -9,10 +9,10 @@ import numpy as np
 from numba import njit
 
 
-MAX_DEGREE = 3  # nodes with at most this many tubes are eliminated: dead ends, chains and stars
+MAX_DEGREE = 5  # nodes with at most this many tubes are eliminated: dead ends, chains and stars
 
 
-@njit(cache=True)
+@njit
 def solve_pressures(n, u, v, conductance, terminals, sink):
     """Each terminal but the sink injects 1, the sink takes the total, terminals[0] is at 0.
 
@@ -113,7 +113,7 @@ def solve_pressures(n, u, v, conductance, terminals, sink):
     return p
 
 
-@njit(cache=True)
+@njit
 def _find(parent, x):
     while parent[x] != x:
         parent[x] = parent[parent[x]]
@@ -121,7 +121,7 @@ def _find(parent, x):
     return x
 
 
-@njit(cache=True)
+@njit
 def reachable(n, u, v, terminals):
     """Whether the terminals are in one piece, and the mask of the edges of their piece."""
     parent = np.arange(n)
@@ -137,7 +137,7 @@ def reachable(n, u, v, terminals):
     return ok, mask
 
 
-@njit(cache=True)
+@njit
 def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, ageing):
     """One step per sink, numbered from ``first``. False in the last slot when the terminals split."""
     for k in range(len(sinks)):
