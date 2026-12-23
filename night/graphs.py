@@ -45,3 +45,13 @@ SPEED = {
     "board10": board(10, 0.75, 6, 5),
     "board24": board(24, 0.75, 10, 6),
 }
+
+
+def tuning_graph(i):
+    """Graph number ``i`` of the tuning: 0 to 59 train, 60 to 89 validation. One in three is a board."""
+    rng = np.random.default_rng([2026, i])
+    if i % 3 == 2:
+        return board(int(rng.integers(7, 21)), rng.uniform(0.55, 1), int(rng.integers(4, 16)), [2026, i])
+    n = int(np.exp(rng.uniform(np.log(50), np.log(500))))
+    m = int(n * (1.25, 2, 5)[i // 3 % 3])
+    return random_graph(n, m, max(4, int(n * rng.choice([0.05, 0.17, 0.25, 0.5]))), [2026, i])
