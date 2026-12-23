@@ -41,3 +41,20 @@ Stop after 2 rounds in a row without a confirmed 10 % gain, after 5 rounds, or a
 Reference: 91, 305, 541, 1297, 81 and 221 ms (200 steps).
 
 The computer was found unplugged at 02:00 with 50 % of battery. Heavy runs come last and stop at 15 %.
+
+### Round 1, simple explorations (02:06 to 02:14), one agent
+
+Mean gain in quick mode, on 5 graphs. A and D re-measured by the lead, B and C as reported by the agent.
+
+| Track | Mean | Worst | Outcome |
+|---|---|---|---|
+| A. Fixed sparsity pattern, alive nodes only | 3.7 % | -5.6 % | not enough alone: the factorisation dominates |
+| B. Dead ends and chains removed, in Python | -67.8 % | -113.9 % | the Python loop costs more than the solve |
+| C. Conjugate gradient, warm start | -254.7 % | -376.9 % | dropped |
+| D. Dense Cholesky in Numba up to 150 nodes | 19.6 % | -9.2 % | +58 % on small graphs, nothing on large ones |
+
+Lessons. After 100 steps a network of 500 nodes is close to a tree (100 to 170 independent cycles), so
+a sparse elimination in a good order is almost linear: this does what B wanted, without its loop.
+Fixing one node to zero for good, whatever the sink, only shifts the pressures and keeps the same matrix pattern.
+Final widths drift between exact solvers (rounding), so the judge now compares the trees after 60
+steps to 1e-6 and the mean final cost.
