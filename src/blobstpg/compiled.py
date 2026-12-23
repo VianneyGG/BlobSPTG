@@ -73,10 +73,10 @@ def build_plan(n, u, v, ground):
         rank[order[k]] = k
     slot = np.full((M, M), -1, np.int64)
     nslot = 0
-    for i in range(M):
-        for j in range(M):
+    for i in range(M):  # one slot per pair: the matrix is symmetric
+        for j in range(i, M):
             if i == j or adj[i, j]:
-                slot[i, j] = nslot
+                slot[i, j] = slot[j, i] = nslot
                 nslot += 1
     later = np.zeros((M, M), np.int64)
     later_n = np.zeros(M, np.int64)
@@ -127,7 +127,6 @@ def solve_pressures(plan, ids, g, terminals, sink):
             val[slot[b, b]] += g[i]
         if a >= 0 and b >= 0:
             val[slot[a, b]] -= g[i]
-            val[slot[b, a]] -= g[i]
     rhs[:] = 0.0
     for t in terminals:
         if pos[t] >= 0:
@@ -148,7 +147,8 @@ def solve_pressures(plan, ids, g, terminals, sink):
             rhs[i] -= m * rhs[x]
             for jj in range(later_n[x]):
                 j = later[x, jj]
-                val[slot[i, j]] -= m * val[slot[x, j]]
+                if j >= i:  # the upper triangle only
+                    val[slot[i, j]] -= m * val[slot[x, j]]
 
     c = len(core)
     if c > 0:
