@@ -19,10 +19,13 @@ CG_START = 100  # first guess of the iterations, then the last count
 
 @njit(cache=True)
 def build_plan(n, u, v, ground):
-    """Order the nodes (renumbered 0..M-1, the grounded one left out) and the slots of the matrix.
+    """Order the nodes (renumbered 0..M-1, the grounded one left out) and lay out the reduced matrix.
 
-    Returns the renumbering, the elimination order, the core left, the slot of each entry (-1 if
-    absent), the later neighbours of each eliminated node, the ends of each edge, and work arrays.
+    Its values are one flat array: for each eliminated node its diagonal then its later neighbours, then
+    the dense core, then one spare cell for what is not stored. Returns the nodes, their numbers, the
+    elimination order, the start of each row, the neighbours of each row, the core, where the core
+    starts, the cells changed by each edge (two diagonals and the pair), the cells changed by each
+    elimination in the order the loop meets them, and work arrays.
     """
     used = np.zeros(n, np.bool_)
     for i in range(len(u)):
@@ -34,81 +37,96 @@ def build_plan(n, u, v, ground):
     pos = np.full(n, -1, np.int64)
     for i in range(M):
         pos[nodes[i]] = i
-    ea = np.full(len(u), -1, np.int64)
-    eb = np.full(len(u), -1, np.int64)
-    adj = np.zeros((M, M), np.bool_)
-    for e in range(len(u)):
-        ea[e], eb[e] = pos[u[e]], pos[v[e]]
-        if ea[e] >= 0 and eb[e] >= 0:
-            adj[ea[e], eb[e]] = True
-            adj[eb[e], ea[e]] = True
-
-    alive = np.ones(M, np.bool_)
+    adj = np.zeros((M, M), np.uint8)
     deg = np.zeros(M, np.int64)
-    for i in range(M):
-        deg[i] = np.sum(adj[i])
+    for e in range(len(u)):
+        a, b = pos[u[e]], pos[v[e]]
+        if a >= 0 and b >= 0:
+            adj[a, b] = adj[b, a] = 1
+            deg[a] += 1
+            deg[b] += 1
+
+    left = np.arange(M)  # the nodes not eliminated yet
     order = np.empty(M, np.int64)
+    start = np.zeros(M + 1, np.int64)
+    later = np.empty(M * M // 2 + M, np.int64)  # aligned with the values: the diagonal cell holds the node
     s = 0
     while s < M:
-        x = -1
-        for i in range(M):
-            if alive[i] and (x < 0 or deg[i] < deg[x]):
-                x = i
+        at = 0
+        for i in range(1, M - s):
+            if deg[left[i]] < deg[left[at]]:
+                at = i
+        x = left[at]
         if 3 * deg[x] > M - s:  # the core left is about as dense as it is large: stop ordering
             break
+        for i in range(at, M - s - 1):  # keep them sorted: ties go to the lowest number
+            left[i] = left[i + 1]
         order[s] = x
+        first = start[s]
+        later[first] = x
+        end = first + 1
+        for i in range(M - s - 1):
+            if adj[x, left[i]]:
+                later[end] = left[i]
+                end += 1
         s += 1
-        alive[x] = False
-        nbrs = np.flatnonzero(adj[x] & alive)
-        for a in nbrs:
+        start[s] = end
+        for ii in range(first + 1, end):
+            a = later[ii]
             deg[a] -= 1  # x leaves
-        for a in nbrs:
-            for b in nbrs:
-                if a < b and not adj[a, b]:  # a fill edge: both ends gain one neighbour
-                    adj[a, b] = adj[b, a] = True
+            for jj in range(ii + 1, end):
+                b = later[jj]
+                if not adj[a, b]:  # a fill edge: both ends gain one neighbour
+                    adj[a, b] = adj[b, a] = 1
                     deg[a] += 1
                     deg[b] += 1
-    order = order[:s].copy()
-    core = np.flatnonzero(alive)
+    core = left[: M - s].copy()
+    c, dense = len(core), start[s]
+    spare = dense + c * c
 
-    rank = np.full(M, M, np.int64)
-    for k in range(s):
-        rank[order[k]] = k
-    slot = np.full((M, M), -1, np.int64)
-    nslot = 0
-    for i in range(M):  # one slot per pair: the matrix is symmetric
-        for j in range(i, M):
-            if i == j or adj[i, j]:
-                slot[i, j] = slot[j, i] = nslot
-                nslot += 1
-    later = np.zeros((M, M), np.int64)
-    later_n = np.zeros(M, np.int64)
+    slot = np.empty((M, M), np.int32)  # only the cells in use are ever written or read
+    updates = 0
     for k in range(s):
         x = order[k]
-        for i in range(M):
-            if adj[x, i] and rank[i] > rank[x]:
-                later[x, later_n[x]] = i
-                later_n[x] += 1
-    c = len(core)
-    core_slot = np.full(c * c, nslot, np.int64)  # nslot: the extra zero of ``val``
+        row = start[k + 1] - start[k] - 1
+        updates += row * (row + 1) // 2
+        for ii in range(start[k], start[k + 1]):
+            slot[x, later[ii]] = slot[later[ii], x] = ii
     for a in range(c):
-        for b in range(c):
-            if slot[core[a], core[b]] >= 0:
-                core_slot[a * c + b] = slot[core[a], core[b]]
+        for b in range(a, c):  # the lower triangle, the one Cholesky reads
+            slot[core[a], core[b]] = slot[core[b], core[a]] = dense + b * c + a
+    target = np.empty(updates, np.int32)
+    t = 0
+    for k in range(s):
+        for ii in range(start[k] + 1, start[k + 1]):
+            for jj in range(ii, start[k + 1]):
+                target[t] = slot[later[ii], later[jj]]
+                t += 1
+    cells = np.full((len(u), 3), spare, np.int32)
+    for e in range(len(u)):
+        a, b = pos[u[e]], pos[v[e]]
+        if a >= 0:
+            cells[e, 0] = slot[a, a]
+        if b >= 0:
+            cells[e, 1] = slot[b, b]
+        if a >= 0 and b >= 0:
+            cells[e, 2] = slot[a, b]
+    diagonal = np.empty(M, np.int64)
+    for x in range(M):
+        diagonal[x] = slot[x, x]
     return (
         nodes,
         pos,
-        order,
+        order[:s].copy(),
         core,
-        slot,
-        later,
-        later_n,
-        ea,
-        eb,
-        np.zeros(nslot + 1),
+        start[: s + 1].copy(),
+        later[:dense].copy(),
+        cells,
+        target,
+        diagonal,
+        np.zeros(spare + 1),
         np.zeros(M),
         np.zeros(M),
-        core_slot,
     )
 
 
@@ -119,17 +137,13 @@ def solve_pressures(plan, ids, g, terminals, sink):
     ``ids[i]`` is the plan edge of the current edge i, whose conductance is ``g[i]``. Each terminal but
     the sink injects 1, the sink takes the total. A node without tubes gets the trivial equation p = 0.
     """
-    nodes, pos, order, core, slot, later, later_n, ea, eb, val, rhs, pr, core_slot = plan
-    n = len(pos)
+    nodes, pos, order, core, start, later, cells, target, diagonal, val, rhs, pr = plan
     val[:] = 0.0
     for i in range(len(ids)):
-        a, b = ea[ids[i]], eb[ids[i]]
-        if a >= 0:
-            val[slot[a, a]] += g[i]
-        if b >= 0:
-            val[slot[b, b]] += g[i]
-        if a >= 0 and b >= 0:
-            val[slot[a, b]] -= g[i]
+        e = ids[i]
+        val[cells[e, 0]] += g[i]
+        val[cells[e, 1]] += g[i]
+        val[cells[e, 2]] -= g[i]
     rhs[:] = 0.0
     for t in terminals:
         if pos[t] >= 0:
@@ -137,44 +151,43 @@ def solve_pressures(plan, ids, g, terminals, sink):
     if pos[sink] >= 0:
         rhs[pos[sink]] = 1.0 - len(terminals)
     for x in range(len(nodes)):
-        if val[slot[x, x]] == 0.0:
-            val[slot[x, x]] = 1.0
+        if val[diagonal[x]] == 0.0:
+            val[diagonal[x]] = 1.0
             rhs[x] = 0.0
 
+    t = 0
     for k in range(len(order)):
-        x = order[k]
-        pivot = val[slot[x, x]]
-        for ii in range(later_n[x]):
-            i = later[x, ii]
-            m = val[slot[i, x]] / pivot
-            rhs[i] -= m * rhs[x]
-            for jj in range(later_n[x]):
-                j = later[x, jj]
-                if j >= i:  # the upper triangle only
-                    val[slot[i, j]] -= m * val[slot[x, j]]
+        first, end = start[k], start[k + 1]
+        scaled = rhs[order[k]]
+        for ii in range(first + 1, end):
+            m = val[ii] / val[first]
+            rhs[later[ii]] -= m * scaled
+            for jj in range(ii, end):
+                val[target[t]] -= m * val[jj]
+                t += 1
 
     c = len(core)
     if c > 0:
-        L = np.linalg.cholesky(val[core_slot].reshape((c, c)))
-        for a in range(c):
-            pr[core[a]] = rhs[core[a]]
+        dense = start[len(order)]
+        L = np.linalg.cholesky(val[dense : dense + c * c].reshape((c, c)))
+        y = rhs[core]
         for a in range(c):
             for b in range(a):
-                pr[core[a]] -= L[a, b] * pr[core[b]]
-            pr[core[a]] /= L[a, a]
+                y[a] -= L[a, b] * y[b]
+            y[a] /= L[a, a]
         for a in range(c - 1, -1, -1):
-            for b in range(a + 1, c):
-                pr[core[a]] -= L[b, a] * pr[core[b]]
-            pr[core[a]] /= L[a, a]
+            y[a] /= L[a, a]
+            for b in range(a):  # along the row: contiguous
+                y[b] -= L[a, b] * y[a]
+        for a in range(c):
+            pr[core[a]] = y[a]
     for k in range(len(order) - 1, -1, -1):
-        x = order[k]
-        acc = rhs[x]
-        for ii in range(later_n[x]):
-            i = later[x, ii]
-            acc -= val[slot[x, i]] * pr[i]
-        pr[x] = acc / val[slot[x, x]]
+        acc = rhs[order[k]]
+        for ii in range(start[k] + 1, start[k + 1]):
+            acc -= val[ii] * pr[later[ii]]
+        pr[order[k]] = acc / val[start[k]]
 
-    p = np.zeros(n)
+    p = np.zeros(len(pos))
     for x in range(len(nodes)):
         p[nodes[x]] = pr[x]
     return p
@@ -192,13 +205,25 @@ def _find(parent, x):
 def reachable(n, u, v, terminals):
     """Whether the terminals are in one piece, and the mask of the edges of their piece."""
     parent = np.arange(n)
+    used = np.zeros(n, np.bool_)
     for i in range(len(u)):
-        parent[_find(parent, u[i])] = _find(parent, v[i])
+        used[u[i]] = True
+        used[v[i]] = True
+    links = np.sum(used) - 1  # what it takes to join them all
+    for i in range(len(u)):
+        a, b = _find(parent, u[i]), _find(parent, v[i])
+        if a != b:
+            parent[a] = b
+            links -= 1
+            if links == 0:
+                break
     root = _find(parent, terminals[0])
     ok = True
     for t in terminals:
         ok = ok and _find(parent, t) == root
-    mask = np.zeros(len(u), np.bool_)
+    mask = np.ones(len(u), np.bool_)
+    if ok and links == 0:
+        return ok, mask
     for i in range(len(u)):
         mask[i] = _find(parent, u[i]) == root
     return ok, mask
