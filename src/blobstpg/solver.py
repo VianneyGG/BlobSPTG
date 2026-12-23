@@ -39,12 +39,12 @@ def sink_probabilities(G: np.ndarray, terminals: np.ndarray, mode: str) -> np.nd
     return p / p.sum()
 
 
-def survival(step: int, mu: float, decay: str) -> float:
+def survival(step: int, mu: float, decay: str, lifetime: float = 100) -> float:
     """Share of its conductivity a tube keeps from one step to the next, before the flow term."""
     if decay == "constant":
         return 1 - mu
     if decay == "ageing":
-        return float(np.exp(-(step - 10) / 100)) if step > 10 else 0.5
+        return float(np.exp(-(step - 10) / lifetime)) if step > 10 else 0.5
     raise ValueError(f"unknown decay: {decay}")
 
 
@@ -124,14 +124,16 @@ def reachable(n, u, v, terminals):
     return not (part[terminals] != part[terminals[0]]).any(), part[u] == part[terminals[0]]
 
 
-def _grow_python(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, ageing):
+def _grow_python(
+    n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, lifetime
+):
     """The step loop without Numba, same contract as ``compiled.grow``."""
-    decay = "ageing" if ageing else "constant"
+    decay = "ageing" if lifetime > 0 else "constant"
     for k, sink in enumerate(sinks):
         step = first + k
         p = pressures(n, u, v, width / cost, terminals, sink)
         flow = np.abs(p[u] - p[v]) * width / cost
-        width = np.maximum(0, alpha * flow + survival(step, mu, decay) * width)
+        width = np.maximum(0, alpha * flow + survival(step, mu, decay, lifetime) * width)
         if cost.sum() < best_cost:
             in_best[:] = True
         width *= np.where(in_best, 1 + delta, 1 - delta)
@@ -145,7 +147,9 @@ def _grow_python(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, 
     return u, v, cost, in_best, width, True
 
 
-def simulate(G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, on_step=None):
+def simulate(
+    G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, lifetime=100, on_step=None
+):
     """One simulation. Returns the tree as a matrix of conductivities (``inf`` = no edge).
 
     ``best`` is the best tree of the previous rounds. While the living network costs more than it,
@@ -181,24 +185,11 @@ def simulate(G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polis
         on_step(matrix(u, v, width), 0)
     grow = compiled.grow if compiled is not None else _grow_python
     chunk = 10 if on_step else max(K, 1)
+    ages = float(lifetime) if decay == "ageing" else 0.0
     for first in range(0, K, chunk):
         part = sinks[first : first + chunk]
         u, v, cost, in_best, width, ok = grow(
-            n,
-            u,
-            v,
-            cost,
-            in_best,
-            width,
-            terminals,
-            part,
-            first,
-            alpha,
-            mu,
-            delta,
-            epsilon,
-            best_cost,
-            decay == "ageing",
+            n, u, v, cost, in_best, width, terminals, part, first, alpha, mu, delta, epsilon, best_cost, ages
         )
         if not ok:
             return nothing
@@ -239,6 +230,7 @@ def MS3_PO(
     epsilon: float = 1e-3,
     sink_mode: str = "weighted",
     decay: str = "ageing",
+    lifetime: float = 100,
     polish: bool = True,
     rounds: int = 1,
     workers: int = 1,
@@ -249,6 +241,7 @@ def MS3_PO(
 
     Simulations of one round are independent; each round is biased by ``delta`` towards the best
     tree of the previous ones. ``M=1`` with many rounds is the algorithm of the paper.
+    ``lifetime`` sets how fast the ageing decay speeds up: the share kept is ``exp(-(step - 10) / lifetime)``.
     ``step_callback`` follows the first simulation. All ``inf`` means no tree was found.
     """
     if len(terminals) < 2:
@@ -259,7 +252,7 @@ def MS3_PO(
     try:
         for r, round_seed in enumerate(np.random.SeedSequence(seed).spawn(rounds)):
             jobs = [
-                (G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, s, best if r else None)
+                (G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, s, best if r else None, lifetime)
                 for s in round_seed.spawn(M)
             ]
             if step_callback and r == 0:

@@ -12,7 +12,7 @@ import numpy as np
 from numba import njit
 
 REPLAN = 0.8  # rebuild the plan when this share of its edges is left
-CG_TOL = 1e-10  # relative residual at which conjugate gradient stops
+CG_TOL = 1e-12  # relative residual at which conjugate gradient stops
 CG_MAX = 200  # iterations allowed before the plan takes over for that step
 CG_START = 100  # first guess of the iterations, then the last count
 
@@ -260,8 +260,11 @@ def cg_solve(u, v, g, terminals, sink, ground, x, work, maxit):
 
 
 @njit(cache=True)
-def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, ageing):
-    """One step per sink, numbered from ``first``. False in the last slot when the terminals split."""
+def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, lifetime):
+    """One step per sink, numbered from ``first``. False in the last slot when the terminals split.
+
+    ``lifetime`` is that of the ageing decay, or 0 for the constant decay ``mu``.
+    """
     ground = terminals[0]
     plan = build_plan(n, u, v, ground)
     plan_edges = len(u)
@@ -286,8 +289,8 @@ def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delt
         else:
             p = solve_pressures(plan, ids, g, terminals, sinks[k])
         flow = np.abs(p[u] - p[v]) * g
-        if ageing:
-            survival = np.exp(-(step - 10) / 100) if step > 10 else 0.5
+        if lifetime > 0:
+            survival = np.exp(-(step - 10) / lifetime) if step > 10 else 0.5
         else:
             survival = 1 - mu
         width = alpha * flow + survival * width

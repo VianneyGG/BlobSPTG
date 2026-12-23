@@ -90,3 +90,17 @@ Kept state: 4, 36, 103, 202, 3 and 33 ms. 27 tests.
 
 Lessons. On dense graphs nearly all the time is the Cholesky of the core (260 to 430 nodes) during the
 first 50 steps. On the large board the plan itself costs 2 ms each time it is rebuilt.
+
+### Round 4, three agents in parallel (02:40 to 02:50)
+
+| Track | Mean | Worst | Outcome |
+|---|---|---|---|
+| Smaller core (denser stop rule), symmetric storage | 21 % | 8.4 % | kept |
+| Conjugate gradient while the core is large | 18 % | -2.5 % | kept: 40 % on medium500, 53 % on dense500 |
+| Browser engine: same plan as in Python | 82.0 % | 61.7 % | kept: 8, 63, 198, 4 and 67 ms instead of 22, 707, 1090, 19 and 1396 |
+
+The two Python tracks together, re-measured: mean 22.5 %, worst -0.1 % over round 3. The agent's tolerance
+of 1e-10 changed 4 final trees out of 63; 1e-12 changes none and costs nothing.
+Numba's LAPACK is faster than scipy's here, so no direct call.
+
+The ageing speed is now a parameter (`lifetime`, 100 by default), so that it can be tuned.
