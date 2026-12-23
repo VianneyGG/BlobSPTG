@@ -34,4 +34,10 @@ Stop after 2 rounds in a row without a confirmed 10 % gain, after 5 rounds, or a
 
 ## Rounds
 
-None yet.
+### Bench (02:05)
+
+`night/judge.py` alternates reference and candidate on 6 generated graphs. Reference against itself:
+-0.0 to 0.8 % per graph, 63/63 identical trees, so a 10 % gain is well above the noise.
+Reference: 91, 305, 541, 1297, 81 and 221 ms (200 steps).
+
+The computer was found unplugged at 02:00 with 50 % of battery. Heavy runs come last and stop at 15 %.
