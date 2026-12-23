@@ -113,7 +113,7 @@ def search(trials, minutes=30):
             c, gaps = suggest(trial), []
             for rung in range(60 // BATCH):
                 batch = order[rung * BATCH : (rung + 1) * BATCH]
-                gaps += pool.map(evaluate, [(int(i), c, 0) for i in batch], chunksize=1)
+                gaps += pool.map(evaluate, [(int(i), c, r) for i in batch for r in range(3)], chunksize=1)
                 trial.report(float(np.mean(gaps)), rung + 1)
                 if rung + 1 < 60 // BATCH and trial.should_prune():
                     raise optuna.TrialPruned

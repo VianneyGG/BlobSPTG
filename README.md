@@ -79,12 +79,31 @@ The paper behind MS³-PO reports 0.03% on series B, with up to a million evaluat
 
 Solving on edge lists rather than dense matrices also makes a step 8 to 36 times faster.
 
+A second pass made whole simulations another 7 to 26 times faster, with the same trees: the step loop is compiled with Numba, the order in which the linear system is eliminated is kept from one step to the next, and dense graphs use conjugate gradient. The figures and tables above were measured before that. The log of this work, with what failed, is in [`docs/night/JOURNAL.md`](docs/night/JOURNAL.md).
+
+### Tuned parameters
+
+A Bayesian search (300 trials, 60 generated graphs, equal computing time) found a setting with shorter simulations on small graphs. Mean gap above the best known cost, five repeats per graph:
+
+| Graphs | Defaults | Tuned | Difference, 95% interval |
+|---|---|---|---|
+| 120 new generated graphs | 3.58% | 2.36% | 0.78 to 1.70 points better |
+| OR-Library B, 18 graphs | 1.49% | 0.94% | 0.13 to 1.05 points better |
+| OR-Library C, 20 graphs | 5.86% | 6.08% | no clear difference (1.75 worse to 1.52 better), worse on 15 graphs |
+
+It helps on sparse graphs, with about two edges per node or fewer, and on boards. It does not on dense ones, which the search hardly saw, so the defaults stay as they are. To use it:
+
+```python
+K = round(60 * (len(G) / 200) ** 0.473)
+MS3_PO(G, terminals, M=20, K=K, alpha=0.377, epsilon=0.026, lifetime=356, sink_mode="uniform")
+```
+
 ## Use it
 
 ```bash
 git clone https://github.com/VianneyGG/BlobSPTG.git
 cd BlobSPTG
-pip install -e .
+pip install -e .[fast]    # without [fast] it works too, more slowly: no Numba
 ```
 
 ```python
@@ -105,10 +124,11 @@ python -m blobstpg.gui_pygame
 ## Repo map
 
 ```
-src/blobstpg/    solver.py (the algorithm), graph.py (graphs and files), gui_pygame.py
+src/blobstpg/    solver.py (the algorithm), compiled.py (its fast loop), graph.py (graphs and files), gui_pygame.py
 index.html       the playground and the story; assets/ holds its engine, styles and figures
 notebooks/       analysis.ipynb, every figure
-scripts/         run_experiments.py (writes docs/data/), rivals.py, build_instances.py
+scripts/         run_experiments.py (writes docs/data/), rivals.py, build_instances.py, bench_engine.js
+night/           measuring script and parameter search of the second pass
 data/            78 graphs of the OR-Library (J. E. Beasley): series B, C, D, E
 tests/           the solver, and the browser engine against the solver
 ```

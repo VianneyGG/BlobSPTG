@@ -104,3 +104,28 @@ of 1e-10 changed 4 final trees out of 63; 1e-12 changes none and costs nothing.
 Numba's LAPACK is faster than scipy's here, so no direct call.
 
 The ageing speed is now a parameter (`lifetime`, 100 by default), so that it can be tuned.
+
+Total over the starting point, full judge: mean gain 90.9 %, worst 85.8 %, 63/63 same final trees.
+93 -> 3.6 ms, 309 -> 44, 535 -> 58, 1215 -> 100, 90 -> 4.1, 223 -> 28.
+
+### Hyperparameters (02:53 to 03:14)
+
+`night/tune.py`: 300 trials (89 stopped early), 60 training graphs, 3 repeats, equal computing time.
+
+- Training: 3.05 % with the defaults, 2.01 % for the best trial.
+- Validation, 30 graphs, best five trials: gains of 0.36 to 0.51 points, but every interval includes 0.
+- So one setting was fixed (the best of the validation, trial 268, rounded) and tried on 120 new graphs:
+  3.58 % to 2.36 %, gain 1.22 [0.78, 1.70], better on 69, worse on 35.
+- Final test, run once. Series B: 1.49 % to 0.94 %, gain 0.55 [0.13, 1.05].
+  Series C: 5.86 % to 6.08 %, gain -0.21 [-1.75, 1.52], better on 5 graphs, worse on 15.
+
+By kind, on the 120 new graphs: boards +1.80, 1.25 edges per node +1.36, 2 edges +1.21,
+5 edges +0.21 (interval includes 0). Series C goes up to 25 edges per node, beyond the training graphs.
+
+Decision: the defaults do not change. The setting is documented for sparse graphs.
+Not done: tuning on dense graphs. It would need a new test set, since C has now been seen.
+
+### Stop (03:15)
+
+The computer stayed on battery: 17 % left, close to the 15 % limit set at the start. Round 5 was not run.
+Left for a day on mains: re-measure `docs/data/` and the figures with the new solver.

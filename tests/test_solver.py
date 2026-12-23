@@ -111,7 +111,7 @@ def test_step_callback_follows_the_run_to_the_final_tree():
 def test_compiled_loop_matches_the_plain_one(name, decay, monkeypatch):
     pytest.importorskip("numba")
     G, terminals = load_stein(DATA / f"stein{name}.txt")
-    options = dict(K=40, rounds=2, decay=decay, polish=False, mu=0.5, seed=3)
+    options = dict(K=40, rounds=2, decay=decay, polish=False, mu=0.5, lifetime=50, seed=3)
     fast = MS3_PO(G, terminals, **options)
     monkeypatch.setattr(solver, "compiled", None)
     assert np.allclose(MS3_PO(G, terminals, **options), fast, rtol=1e-7)
