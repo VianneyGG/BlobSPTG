@@ -22,6 +22,7 @@ try:
 except ImportError:  # numba is optional: the scipy path does the same work
     compiled = None
 
+LAWS = ("linear", "power", "saturating", "log")  # how a tube widens with its flow, see ``reinforce``
 DENSE_LIMIT = 300  # below this many nodes, a dense solve beats the sparse one
 
 
@@ -48,8 +49,25 @@ def survival(step: int, mu: float, decay: str, lifetime: float = 100) -> float:
     raise ValueError(f"unknown decay: {decay}")
 
 
+def reinforce(flow: np.ndarray, law: str, gamma: float) -> np.ndarray:
+    """What a tube gains from its flow Q, before ``alpha``.
+
+    ``linear``: Q. ``power``: Q^gamma. ``saturating``: Q^gamma / (1 + Q^gamma), the sigmoid of Tero et al.;
+    a tube that carries the unit of one terminal gains half the maximum. ``log``: log(1 + Q).
+    """
+    if law == "linear":
+        return flow
+    if law == "power":
+        return flow**gamma
+    if law == "saturating":
+        return flow**gamma / (1 + flow**gamma)
+    if law == "log":
+        return np.log1p(flow)
+    raise ValueError(f"unknown reinforcement: {law}")
+
+
 def pressures(n, u, v, conductance, terminals, sink) -> np.ndarray:
-    """Solve Kirchhoff's law: every terminal injects 1 except the sink, which takes the rest.
+    """Solve Kirchhoff's law: every terminal injects 1 and the sink, any node, takes the total.
 
     Only pressure differences matter, so one alive node is grounded and the system is reduced
     to the other alive nodes. The matrix does not depend on the sink. The result is shifted so that
@@ -66,7 +84,7 @@ def pressures(n, u, v, conductance, terminals, sink) -> np.ndarray:
     diagonal = (np.bincount(index[u], conductance, len(alive)) + np.bincount(index[v], conductance, len(alive)))[1:]
     inflow = np.zeros(len(alive))
     inflow[index[terminals]] = 1
-    inflow[index[sink]] = -(len(terminals) - 1)
+    inflow[index[sink]] -= len(terminals)
     inflow = inflow[1:]
     nodes = np.arange(m)
     rows, cols = np.r_[a, b, nodes], np.r_[b, a, nodes]
@@ -124,15 +142,28 @@ def reachable(n, u, v, terminals):
     return not (part[terminals] != part[terminals[0]]).any(), part[u] == part[terminals[0]]
 
 
+def pick_node(n, u, v, terminals, x) -> int:
+    """The node at the fraction ``x`` of the living non-terminal ones, or -1 when none is left."""
+    nodes = np.setdiff1d(np.r_[u, v], terminals)
+    return int(nodes[int(x * len(nodes))]) if len(nodes) else -1
+
+
 def _grow_python(
-    n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, lifetime
-):
+    n, u, v, cost, in_best, width, terminals, sinks, elsewhere, first, alpha, mu, delta, epsilon, best_cost,
+    lifetime, law, gamma, current_life,
+):  # fmt: skip
     """The step loop without Numba, same contract as ``compiled.grow``."""
     decay = "ageing" if lifetime > 0 else "constant"
     for k, sink in enumerate(sinks):
         step = first + k
+        if elsewhere[k] >= 0:
+            node = pick_node(n, u, v, terminals, elsewhere[k])
+            sink = node if node >= 0 else sink
         p = pressures(n, u, v, width / cost, terminals, sink)
         flow = np.abs(p[u] - p[v]) * width / cost
+        if current_life > 0:
+            flow = flow * np.exp(-step / current_life)
+        flow = reinforce(flow, LAWS[law], gamma)
         width = np.maximum(0, alpha * flow + survival(step, mu, decay, lifetime) * width)
         if cost.sum() < best_cost:
             in_best[:] = True
@@ -148,17 +179,29 @@ def _grow_python(
 
 
 def simulate(
-    G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, lifetime=100, on_step=None
-):
+    G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, lifetime=100, on_step=None,
+    current_life=None, reinforcement="linear", gamma=1.0, terminal_share=1.0, width_range=(0.5, 1.0),
+    distinct_widths=False,
+):  # fmt: skip
     """One simulation. Returns the tree as a matrix of conductivities (``inf`` = no edge).
 
     ``best`` is the best tree of the previous rounds. While the living network costs more than it,
     its edges are reinforced by ``1 + delta`` and the others weakened by ``1 - delta``.
     ``on_step(matrix, step)`` is called every 10 steps and on the final tree.
+    The parameters after ``on_step`` are described in ``MS3_PO``.
     The steps run in one compiled call (in chunks of 10 steps when ``on_step`` is given).
     """
     if decay not in ("ageing", "constant"):
         raise ValueError(f"unknown decay: {decay}")
+    if reinforcement not in LAWS:
+        raise ValueError(f"unknown reinforcement: {reinforcement}")
+    if not 0 <= terminal_share <= 1:
+        raise ValueError("terminal_share is a probability")
+    low, high = width_range
+    if not 0 < low <= high:
+        raise ValueError("width_range needs 0 < low <= high")
+    if current_life is not None and current_life <= 0:
+        raise ValueError("current_life must be positive, or None for a constant current")
     n = len(G)
     rng = np.random.default_rng(seed)
     terminals = np.array(sorted(terminals))
@@ -168,9 +211,13 @@ def simulate(
     cost = G[u, v]
     in_best = np.isfinite(best[u, v]) if best is not None else np.ones(len(u), bool)
     best_cost = tree_cost(G, best) if best is not None else np.inf
-    width = np.full(len(u), rng.uniform(0.5, 1))
+    width = rng.uniform(low, high, len(u)) if distinct_widths else np.full(len(u), rng.uniform(low, high))
     cumulated = p_sink.cumsum()  # the same draws as K calls to rng.choice(terminals, p=p_sink)
     sinks = terminals[(cumulated / cumulated[-1]).searchsorted(rng.random(K), side="right")]
+    elsewhere = np.full(K, -1.0)  # where the sink goes when it is not a terminal; nothing drawn by default
+    if terminal_share < 1:
+        away = rng.random(K) >= terminal_share
+        elsewhere[away] = rng.random(away.sum())
 
     def matrix(u, v, width):
         M = np.full((n, n), np.inf)
@@ -187,10 +234,11 @@ def simulate(
     chunk = 10 if on_step else max(K, 1)
     ages = float(lifetime) if decay == "ageing" else 0.0
     for first in range(0, K, chunk):
-        part = sinks[first : first + chunk]
+        part, away = sinks[first : first + chunk], elsewhere[first : first + chunk]
         u, v, cost, in_best, width, ok = grow(
-            n, u, v, cost, in_best, width, terminals, part, first, alpha, mu, delta, epsilon, best_cost, ages
-        )
+            n, u, v, cost, in_best, width, terminals, part, away, first, alpha, mu, delta, epsilon, best_cost,
+            ages, LAWS.index(reinforcement), float(gamma), float(current_life or 0),
+        )  # fmt: skip
         if not ok:
             return np.full((n, n), np.inf)
         if on_step and (first + len(part)) % 10 == 0:
@@ -217,10 +265,10 @@ def simulate(
 
 def _best_of(batch):
     """Cheapest tree of a batch of simulations and its cost, the first one if several are equal."""
-    before, seeds, after = batch
+    before, seeds, after, options = batch
     best, best_cost = None, np.inf
     for seed in seeds:
-        tree = simulate(*before, seed, *after)
+        tree = simulate(*before, seed, *after, **options)
         if best is None or tree_cost(before[0], tree) < best_cost:
             best, best_cost = tree, tree_cost(before[0], tree)
     return best, best_cost
@@ -243,12 +291,23 @@ def MS3_PO(
     workers: int = 1,
     seed: int | None = None,
     step_callback=None,
+    current_life: float | None = None,
+    reinforcement: str = "linear",
+    gamma: float = 1.0,
+    terminal_share: float = 1.0,
+    width_range: tuple[float, float] = (0.5, 1.0),
+    distinct_widths: bool = False,
 ) -> np.ndarray:
     """Best tree of ``rounds`` x ``M`` simulations, as a matrix of conductivities.
 
     Simulations of one round are independent; each round is biased by ``delta`` towards the best
     tree of the previous ones. ``M=1`` with many rounds is the algorithm of the paper.
     ``lifetime`` sets how fast the ageing decay speeds up: the share kept is ``exp(-(step - 10) / lifetime)``.
+    ``current_life``: each terminal injects ``exp(-step / current_life)`` instead of 1.
+    ``reinforcement`` and ``gamma``: how a tube widens with its flow, see ``reinforce``.
+    ``terminal_share``: probability that the sink is a terminal, drawn with ``sink_mode``. Otherwise it is any
+    other living node, all equally likely; ``len(terminals) / len(G)`` is a sink uniform over all nodes.
+    ``width_range``: bounds of the random starting width, one for all tubes, or one each with ``distinct_widths``.
     ``step_callback`` follows the first simulation. All ``inf`` means no tree was found.
     """
     if len(terminals) < 2:
@@ -260,13 +319,17 @@ def MS3_PO(
         for r, round_seed in enumerate(np.random.SeedSequence(seed).spawn(rounds)):
             before = (G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish)
             after = (best if r else None, lifetime)
+            options = dict(
+                current_life=current_life, reinforcement=reinforcement, gamma=gamma,
+                terminal_share=terminal_share, width_range=width_range, distinct_widths=distinct_widths,
+            )  # fmt: skip
             seeds = round_seed.spawn(M)
             found = []
             if step_callback and r == 0:
-                tree = simulate(*before, seeds.pop(0), *after, on_step=step_callback)
+                tree = simulate(*before, seeds.pop(0), *after, on_step=step_callback, **options)
                 found.append((tree, tree_cost(G, tree)))
             size = -(-len(seeds) // (4 * workers)) or 1  # few batches: each one carries whole matrices
-            batches = [(before, seeds[i : i + size], after) for i in range(0, len(seeds), size)]
+            batches = [(before, seeds[i : i + size], after, options) for i in range(0, len(seeds), size)]
             found += pool.map(_best_of, batches, chunksize=1) if pool else map(_best_of, batches)
             for tree, cost in found:
                 if cost < best_cost:

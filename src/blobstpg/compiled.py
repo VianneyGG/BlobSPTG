@@ -135,8 +135,8 @@ def build_plan(n, u, v, ground):
 def solve_pressures(plan, ids, g, terminals, sink):
     """Potentials with ``p[terminals[0]] = 0`` for the injections of the model.
 
-    ``ids[i]`` is the plan edge of the current edge i, whose conductance is ``g[i]``. Each terminal but
-    the sink injects 1, the sink takes the total. A node without tubes gets the trivial equation p = 0.
+    ``ids[i]`` is the plan edge of the current edge i, whose conductance is ``g[i]``. Each terminal
+    injects 1 and the sink, any node, takes the total. A node without tubes gets the trivial equation p = 0.
     """
     nodes, pos, order, core, start, later, cells, target, diagonal, val, rhs, pr = plan
     val[:] = 0.0
@@ -150,7 +150,7 @@ def solve_pressures(plan, ids, g, terminals, sink):
         if pos[t] >= 0:
             rhs[pos[t]] = 1.0
     if pos[sink] >= 0:
-        rhs[pos[sink]] = 1.0 - len(terminals)
+        rhs[pos[sink]] -= len(terminals)
     for x in range(len(nodes)):
         if val[diagonal[x]] == 0.0:
             val[diagonal[x]] = 1.0
@@ -250,7 +250,7 @@ def cg_solve(u, v, g, terminals, sink, ground, x, work, maxit):
         if scale[i] > 0:
             r[i] = 1.0
     if scale[sink] > 0:
-        r[sink] = 1.0 - len(terminals)
+        r[sink] -= len(terminals)
     r[ground] = 0.0
     for i in range(n):  # no tube: the trivial equation p = 0, r is 0 there
         scale[i] = 1 / np.sqrt(scale[i]) if scale[i] > 0 else 1.0
@@ -292,10 +292,27 @@ def cg_solve(u, v, g, terminals, sink, ground, x, work, maxit):
 
 
 @njit(cache=True)
-def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, lifetime):
+def pick_node(n, u, v, terminals, x):
+    """The node at the fraction ``x`` of the living non-terminal ones, or -1 when none is left."""
+    free = np.zeros(n, np.bool_)
+    for i in range(len(u)):
+        free[u[i]] = True
+        free[v[i]] = True
+    free[terminals] = False
+    nodes = np.flatnonzero(free)
+    return nodes[int(x * len(nodes))] if len(nodes) else -1
+
+
+@njit(cache=True)
+def grow(
+    n, u, v, cost, in_best, width, terminals, sinks, elsewhere, first, alpha, mu, delta, epsilon, best_cost,
+    lifetime, law, gamma, current_life,
+):  # fmt: skip
     """One step per sink, numbered from ``first``. False in the last slot when the terminals split.
 
-    ``lifetime`` is that of the ageing decay, or 0 for the constant decay ``mu``.
+    ``lifetime`` is that of the ageing decay, or 0 for the constant decay ``mu``. Where ``elsewhere[k]``
+    is not negative, the sink is a living non-terminal node instead of ``sinks[k]``. ``law`` is the index
+    in ``solver.LAWS``. ``current_life`` is 0 for a constant current.
     """
     ground = terminals[0]
     plan = build_plan(n, u, v, ground)
@@ -311,17 +328,30 @@ def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delt
             plan_edges = len(u)
             ids = np.arange(len(u))
         g = width / cost
+        sink = sinks[k]
+        if elsewhere[k] >= 0:
+            node = pick_node(n, u, v, terminals, elsewhere[k])
+            sink = node if node >= 0 else sink
         # CG makes about 3 operations per edge and 5 per node, per iteration; the plan a Cholesky of its core,
         # whose operations are CG_COST times faster
         core = len(plan[3])
         converged = False
         if CG_COST * iters * (3 * len(u) + 5 * n) < core**3 / 3:
-            converged, iters = cg_solve(u, v, g, terminals, sinks[k], ground, p_cg, work, CG_MAX)
+            converged, iters = cg_solve(u, v, g, terminals, sink, ground, p_cg, work, CG_MAX)
         if converged:
             p = p_cg
         else:
-            p = solve_pressures(plan, ids, g, terminals, sinks[k])
+            p = solve_pressures(plan, ids, g, terminals, sink)
         flow = np.abs(p[u] - p[v]) * g
+        if current_life > 0:
+            flow *= np.exp(-step / current_life)
+        if law == 1:
+            flow = flow**gamma
+        elif law == 2:
+            flow = flow**gamma
+            flow /= 1 + flow
+        elif law == 3:
+            flow = np.log1p(flow)
         if lifetime > 0:
             survival = np.exp(-(step - 10) / lifetime) if step > 10 else 0.5
         else:

@@ -1,0 +1,69 @@
+base,idea,change,gap,gain,low,high,better,worse
+default,control,,3.084,-0.03548,-0.3383,0.263,22,24
+default,current,current_life=25,100,-96.95,-97.57,-96.29,0,60
+default,current,current_life=50,3.399,-0.3506,-0.8292,0.09687,18,29
+default,current,current_life=100,2.944,0.1042,-0.295,0.4583,22,20
+default,current,current_life=200,3.103,-0.05465,-0.3036,0.1832,23,20
+default,current,current_life=400,3.152,-0.104,-0.3266,0.1107,19,20
+default,law,reinforcement=power gamma=0.5,13.71,-10.67,-13.21,-8.274,3,55
+default,law,reinforcement=power gamma=0.7,10.87,-7.827,-9.984,-5.87,4,52
+default,law,reinforcement=power gamma=0.85,7.698,-4.65,-6.267,-3.271,1,52
+default,law,reinforcement=power gamma=1.07,2.187,0.861,0.4743,1.292,30,13
+default,law,reinforcement=power gamma=1.15,1.681,1.368,0.9117,1.901,40,7
+default,law,reinforcement=power gamma=1.22,1.519,1.529,1.047,2.084,42,6
+default,law,reinforcement=power gamma=1.3,1.593,1.456,0.9509,2.034,43,6
+default,law,reinforcement=power gamma=1.45,2.093,0.9551,0.4785,1.495,35,15
+default,law,reinforcement=power gamma=1.6,2.439,0.6089,0.118,1.149,30,21
+default,law,reinforcement=saturating gamma=1.0,9.941,-6.893,-8.75,-5.286,2,53
+default,law,reinforcement=saturating gamma=1.5,4.766,-1.718,-2.357,-1.146,8,43
+default,law,reinforcement=saturating gamma=2.0,3.953,-0.9043,-1.387,-0.4314,12,39
+default,law,reinforcement=log,7.302,-4.254,-5.465,-3.192,1,52
+default,sink,terminal_share=0.0,12.27,-9.227,-11.88,-6.761,4,53
+default,sink,terminal_share=nodes,10.8,-7.754,-10.05,-5.659,5,53
+default,sink,terminal_share=0.25,9.253,-6.205,-8.029,-4.53,5,50
+default,sink,terminal_share=0.5,6.982,-3.934,-5.277,-2.75,8,45
+default,sink,terminal_share=0.75,4.79,-1.741,-2.644,-0.966,13,37
+default,sink,terminal_share=0.9,3.833,-0.7843,-1.439,-0.2488,17,33
+default,bounds,"width_range=(0.05, 0.1)",3.15,-0.1019,-0.2905,0.08887,21,23
+default,bounds,"width_range=(0.1, 1)",3.046,0.002414,-0.2078,0.2314,14,26
+default,bounds,"width_range=(0.1, 10)",2.953,0.0954,-0.149,0.3384,22,17
+default,bounds,"width_range=(5, 10)",3.204,-0.1561,-0.3825,0.06291,21,23
+default,distinct,"width_range=(0.9, 1.1) distinct_widths=True",3.004,0.04471,-0.2587,0.3467,24,21
+default,distinct,"width_range=(0.5, 1) distinct_widths=True",2.85,0.1985,-0.0987,0.5071,27,18
+default,distinct,"width_range=(0.1, 1) distinct_widths=True",2.93,0.1187,-0.1534,0.411,21,22
+default,distinct,"width_range=(0.01, 1) distinct_widths=True",3.057,-0.009189,-0.2424,0.2385,20,23
+default,distinct,"width_range=(0.1, 10) distinct_widths=True",3.129,-0.0808,-0.4033,0.2398,24,22
+tuned,control,,2.256,0.0644,-0.1973,0.3069,27,16
+tuned,current,current_life=25,2.496,-0.1757,-0.4461,0.08609,18,24
+tuned,current,current_life=50,2.417,-0.09695,-0.2933,0.1005,14,24
+tuned,current,current_life=100,2.366,-0.0461,-0.1378,0.04421,13,21
+tuned,current,current_life=200,2.361,-0.04064,-0.1557,0.06446,9,17
+tuned,current,current_life=400,2.349,-0.02905,-0.1174,0.05571,9,13
+tuned,law,reinforcement=power gamma=0.5,6.532,-4.212,-5.405,-3.109,1,49
+tuned,law,reinforcement=power gamma=0.7,4.3,-1.98,-2.657,-1.362,5,41
+tuned,law,reinforcement=power gamma=0.85,3.026,-0.7057,-1.062,-0.3718,10,34
+tuned,law,reinforcement=power gamma=1.07,2.365,-0.0455,-0.2331,0.1498,19,25
+tuned,law,reinforcement=power gamma=1.15,2.246,0.07391,-0.1654,0.3252,23,22
+tuned,law,reinforcement=power gamma=1.22,2.304,0.01546,-0.2282,0.2657,19,24
+tuned,law,reinforcement=power gamma=1.3,2.517,-0.1973,-0.4757,0.07001,18,29
+tuned,law,reinforcement=power gamma=1.45,2.882,-0.5623,-0.9137,-0.2449,12,36
+tuned,law,reinforcement=power gamma=1.6,3.197,-0.877,-1.384,-0.4435,11,37
+tuned,law,reinforcement=saturating gamma=1.0,5.321,-3.001,-3.832,-2.271,0,47
+tuned,law,reinforcement=saturating gamma=1.5,4.875,-2.555,-3.247,-1.935,2,49
+tuned,law,reinforcement=saturating gamma=2.0,10.41,-8.089,-12.83,-4.324,1,50
+tuned,law,reinforcement=log,3.817,-1.497,-1.921,-1.12,0,50
+tuned,sink,terminal_share=0.0,12.13,-9.813,-12.29,-7.528,1,56
+tuned,sink,terminal_share=nodes,10.57,-8.249,-10.45,-6.221,3,54
+tuned,sink,terminal_share=0.25,7.498,-5.179,-6.505,-3.977,2,54
+tuned,sink,terminal_share=0.5,4.827,-2.507,-3.161,-1.916,2,51
+tuned,sink,terminal_share=0.75,3.253,-0.9332,-1.315,-0.599,12,39
+tuned,sink,terminal_share=0.9,2.81,-0.4899,-0.7483,-0.2471,13,37
+tuned,bounds,"width_range=(0.05, 0.1)",2.622,-0.302,-0.6188,-0.01797,17,27
+tuned,bounds,"width_range=(0.1, 1)",2.385,-0.06508,-0.1959,0.06157,13,18
+tuned,bounds,"width_range=(0.1, 10)",2.405,-0.08495,-0.2497,0.07692,18,27
+tuned,bounds,"width_range=(5, 10)",2.322,-0.001782,-0.1926,0.1894,20,24
+tuned,distinct,"width_range=(0.9, 1.1) distinct_widths=True",2.214,0.1059,-0.09696,0.3024,24,18
+tuned,distinct,"width_range=(0.5, 1) distinct_widths=True",2.203,0.1169,-0.1218,0.3622,23,24
+tuned,distinct,"width_range=(0.1, 1) distinct_widths=True",2.521,-0.2014,-0.4299,0.01878,17,30
+tuned,distinct,"width_range=(0.01, 1) distinct_widths=True",2.532,-0.2124,-0.4401,0.004842,17,25
+tuned,distinct,"width_range=(0.1, 10) distinct_widths=True",2.668,-0.3484,-0.6725,-0.04622,19,25

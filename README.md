@@ -97,6 +97,21 @@ K = round(60 * (len(G) / 200) ** 0.473)
 MS3_PO(G, terminals, M=20, K=K, alpha=0.377, epsilon=0.026, lifetime=356, sink_mode="uniform")
 ```
 
+### A better reinforcement law
+
+Widening the tubes with `Q^1.2` instead of `Q` cuts the gap about in half on generated graphs, for the same computing time and with every other parameter at its default. It also beats the tuned setting above.
+
+| Graphs | Defaults | Tuned | `Q^1.2` | Gain over the defaults, 95% interval |
+|---|---|---|---|---|
+| 120 new generated graphs | 3.57% | 2.80% | 1.74% | 1.50 to 2.20 points |
+| OR-Library D, 20 graphs, 1000 nodes | 5.70% | 7.08% | 4.90% | not clear (0.14 worse to 1.88 better) |
+
+```python
+MS3_PO(G, terminals, M=20, K=200, reinforcement="power", gamma=1.2)
+```
+
+Five other options were tried and do not help: a current that fades (`current_life`), a sink outside the terminals (`terminal_share`), saturating or logarithmic laws, other bounds for the starting widths (`width_range`) and one random width per tube (`distinct_widths`). The numbers are in the [journal](docs/night/JOURNAL.md).
+
 ## Use it
 
 ```bash

@@ -148,3 +148,45 @@ their best tree: 1.6 s with one process, 0.37 s with 16, same result.
 
 All of `docs/data/`, the figures, the page and the notebook were then measured again, first version and rivals
 included. The hyperparameter search was not run again; its equal-time comparison dates from round 4.
+
+## Changes to the model, 25 December 2026
+
+Six ideas from the to-do list, each an option of `MS3_PO`. The defaults give the same trees as before, bit for bit
+(80 simulations compared). Measured on a two-core cloud machine, at equal computing time (8 default simulations),
+with the method of `night/tune.py`.
+
+| Idea | Option | Outcome |
+|---|---|---|
+| Current decreasing exponentially | `current_life` | no clear effect at 50 steps or more; at 25 the tubes fall under `epsilon` and no tree is left |
+| Other reinforcement functions | `reinforcement`, `gamma` | **power law, exponent about 1.2: gap halved**; below 1, saturating and log: clearly worse |
+| Sink in any node | `terminal_share=len(terminals) / len(G)` | much worse: 3.0 % to 10.8 % |
+| Probability of a terminal sink | `terminal_share` | the closer to 1 the better; 0.9 still loses 0.8 points |
+| Bounds of the random starting width | `width_range` | no gain from 0.05 to 10 |
+| One random width per tube | `distinct_widths` | no gain; slightly worse with very wide bounds |
+
+`night/variants.py` (60 training graphs, 3 repeats, 34 lines per setting in `variants.csv`). The control, same setting
+and other draws, moves by 0.04 to 0.06 points; intervals are about 0.3 wide on each side. With the draws it was picked
+on, the setting of 23 December scores 2.09 %; with new ones, 2.32 %. Every run here uses new draws.
+Around that setting, no idea helps: its larger `alpha` and `epsilon` already cut thin tubes early.
+
+A power law above 1 favours wide tubes: a tube that carries twice the flow gains 2^1.2 = 2.3 times as much.
+
+`tune.py search2`: 400 trials with all options free. The best eight all have an exponent of 1.24 to 1.26, a constant
+current, terminal sinks only and one width for all tubes. Training: 1.37 %.
+
+Confirmation, run once (`night/confirm2.py`). `power` is the defaults with an exponent of 1.2; `joint` is a rounded
+version of the best trial of the validation; `tuned` is the setting of 23 December.
+
+| Graphs | Defaults | `tuned` | `power` | `joint` | Gain of `power`, 95 % interval |
+|---|---|---|---|---|---|
+| 120 new generated graphs | 3.57 % | 2.80 % | 1.74 % | 1.74 % | 1.50 to 2.20 points |
+| Series D, 1000 nodes, never used for quality before | 5.70 % | 7.08 % | 4.90 % | 5.72 % | -0.14 to 1.88 |
+| Series B (already seen) | 1.39 % | 1.26 % | 0.78 % | 0.81 % | 0.05 to 1.28 |
+| Series C (already seen) | 6.04 % | 6.36 % | 4.81 % | 5.03 % | -0.01 to 2.37 |
+
+By kind, on the new graphs, `power` gains 3.1 points on boards, 0.9, 1.3 and 1.4 with 1.25, 2 and 5 edges per node.
+
+Decision: `power` is the setting to use; the joint search adds nothing to it. The defaults are not changed, because
+every figure in `docs/data/` was measured with them.
+Not done: other sink rules, such as every terminal in turn within one step; the browser engine; dense graphs with
+many terminals (d18, d19, c18, c19), still 11 to 18 % above the optimum.

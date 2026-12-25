@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from blobstpg import MS3_PO, adjacency, load_stein, solver, tree_cost
-from blobstpg.solver import pressures, sink_probabilities
+from blobstpg.solver import pressures, reinforce, sink_probabilities
 
 DATA = Path(__file__).parent.parent / "data"
 
@@ -69,6 +69,29 @@ def test_pressures_match_a_dense_solve():
     np.testing.assert_allclose(pressures(n, u, v, g, t, t[0]), expected, rtol=1e-9)
 
 
+def test_a_sink_that_is_no_terminal_collects_every_unit():
+    G, terminals = load_stein(DATA / "steinb8.txt")
+    t = np.array(sorted(terminals))
+    u, v = np.nonzero(np.triu(np.isfinite(G), 1))
+    g = np.random.default_rng(0).uniform(0.01, 1, len(u))
+    sink = next(x for x in range(len(G)) if x not in terminals)
+    p = pressures(len(G), u, v, g, t, sink)
+    q = g * (p[u] - p[v])
+    out = np.bincount(u, q, len(G)) - np.bincount(v, q, len(G))
+    expected = np.zeros(len(G))
+    expected[t] = 1
+    expected[sink] = -len(t)
+    np.testing.assert_allclose(out, expected, atol=1e-9)
+
+
+def test_reinforcement_laws():
+    q = np.array([0.0, 1.0, 4.0])
+    np.testing.assert_allclose(reinforce(q, "linear", 2), q)
+    np.testing.assert_allclose(reinforce(q, "power", 0.5), [0, 1, 2])
+    np.testing.assert_allclose(reinforce(q, "saturating", 0.5), [0, 1 / 2, 2 / 3])
+    np.testing.assert_allclose(reinforce(q, "log", 1), np.log([1, 2, 5]))
+
+
 def test_weighted_sink_prefers_short_neighbourhoods():
     G = adjacency(4, [(0, 1, 1), (1, 2, 3), (2, 3, 6)])
     # Incident lengths of 0, 2 and 3 are 1, 9 and 6: the probabilities swap the extremes.
@@ -115,3 +138,55 @@ def test_compiled_loop_matches_the_plain_one(name, decay, monkeypatch):
     fast = MS3_PO(G, terminals, **options)
     monkeypatch.setattr(solver, "compiled", None)
     assert np.allclose(MS3_PO(G, terminals, **options), fast, rtol=1e-7)
+
+
+VARIANTS = [
+    dict(current_life=30),
+    dict(reinforcement="power", gamma=0.7),
+    dict(reinforcement="power", gamma=1.3),
+    dict(reinforcement="saturating", gamma=1.5),
+    dict(reinforcement="log"),
+    dict(terminal_share=0.0),
+    dict(terminal_share=0.5),
+    dict(width_range=(0.1, 5)),
+    dict(distinct_widths=True),
+    dict(
+        current_life=60,
+        reinforcement="power",
+        gamma=0.8,
+        terminal_share=0.7,
+        width_range=(0.2, 2),
+        distinct_widths=True,
+    ),
+]
+
+
+@pytest.mark.parametrize("variant", VARIANTS, ids=str)
+def test_variants_give_steiner_trees_and_match_the_plain_loop(variant, monkeypatch):
+    G, terminals = load_stein(DATA / "steinb12.txt")
+    options = dict(K=40, polish=False, seed=3, **variant)
+    tree = MS3_PO(G, terminals, **options)
+    assert_steiner_tree(G, terminals, tree)
+    assert not np.array_equal(tree, MS3_PO(G, terminals, K=40, polish=False, seed=3))  # the option does something
+    np.testing.assert_array_equal(tree, MS3_PO(G, terminals, **options, step_callback=lambda M, k: None))
+    pytest.importorskip("numba")
+    monkeypatch.setattr(solver, "compiled", None)
+    assert np.allclose(MS3_PO(G, terminals, **options), tree, rtol=1e-7)
+
+
+def test_new_options_at_their_neutral_value_change_nothing():
+    G, terminals = load_stein(DATA / "steinb12.txt")
+    neutral = dict(reinforcement="power", gamma=1.0, terminal_share=1.0, current_life=1e18, width_range=(0.5, 1.0))
+    a, b = (MS3_PO(G, terminals, M=3, K=100, seed=1, **o) for o in ({}, neutral))
+    assert np.allclose(a, b, rtol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [dict(reinforcement="x"), dict(terminal_share=1.5), dict(width_range=(2, 1)), dict(current_life=0)],
+    ids=str,
+)
+def test_bad_options_are_refused(bad):
+    G, terminals = load_stein(DATA / "steinb1.txt")
+    with pytest.raises(ValueError):
+        MS3_PO(G, terminals, K=5, seed=0, **bad)
