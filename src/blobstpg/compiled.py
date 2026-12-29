@@ -292,7 +292,7 @@ def cg_solve(u, v, g, terminals, sink, ground, x, work, maxit):
 
 
 @njit(cache=True)
-def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, lifetime):
+def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, lifetime, gamma):
     """One step per sink, numbered from ``first``. False in the last slot when the terminals split.
 
     ``lifetime`` is that of the ageing decay, or 0 for the constant decay ``mu``.
@@ -322,6 +322,8 @@ def grow(n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delt
         else:
             p = solve_pressures(plan, ids, g, terminals, sinks[k])
         flow = np.abs(p[u] - p[v]) * g
+        if gamma != 1:
+            flow = flow**gamma
         if lifetime > 0:
             survival = np.exp(-(step - 10) / lifetime) if step > 10 else 0.5
         else:

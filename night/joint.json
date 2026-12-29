@@ -1,0 +1,1 @@
+{"decay": "ageing", "lifetime": 69.0, "K": 204, "growth": 0.08, "alpha": 0.12, "epsilon": 0.00065, "sink_mode": "weighted", "reinforcement": "power", "gamma": 1.26, "width_range": [0.77, 3.7], "distinct_widths": false}

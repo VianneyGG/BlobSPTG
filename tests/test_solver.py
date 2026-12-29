@@ -75,6 +75,16 @@ def test_weighted_sink_prefers_short_neighbourhoods():
     np.testing.assert_allclose(sink_probabilities(G, np.array([0, 2, 3]), "weighted"), [9 / 16, 1 / 16, 6 / 16])
 
 
+def test_one_step_follows_the_reinforcement_law():
+    # From 0 to 1, directly or through 2, all costs and widths 1: 2/3 of the unit goes the short way.
+    u, v, ones = np.array([0, 0, 1]), np.array([1, 2, 2]), np.ones(3)
+    for gamma in (1.0, 1.2):
+        width = solver._grow_python(
+            3, u, v, ones, np.ones(3, bool), ones, np.array([0, 1]), [0], 0, 0.5, 1.0, 0.0, 1e-9, np.inf, 0.0, gamma
+        )[4]
+        np.testing.assert_allclose(width, 0.5 * np.array([2 / 3, 1 / 3, 1 / 3]) ** gamma)
+
+
 def test_parallel_runs_are_reproducible_and_distinct():
     G, terminals = load_stein(DATA / "steinb18.txt")
     kwargs = dict(K=60, polish=False, seed=3)
@@ -107,11 +117,11 @@ def test_step_callback_follows_the_run_to_the_final_tree():
 
 
 @pytest.mark.parametrize("decay", ["ageing", "constant"])
-@pytest.mark.parametrize("name", ["b1", "b18", "c5"])
-def test_compiled_loop_matches_the_plain_one(name, decay, monkeypatch):
+@pytest.mark.parametrize("name, gamma", [("b1", 1.2), ("b18", 1.0), ("b18", 1.2), ("c5", 1.2)])
+def test_compiled_loop_matches_the_plain_one(name, gamma, decay, monkeypatch):
     pytest.importorskip("numba")
     G, terminals = load_stein(DATA / f"stein{name}.txt")
-    options = dict(K=40, rounds=2, decay=decay, polish=False, mu=0.5, lifetime=50, seed=3)
+    options = dict(K=40, rounds=2, decay=decay, polish=False, mu=0.5, lifetime=50, gamma=gamma, seed=3)
     fast = MS3_PO(G, terminals, **options)
     monkeypatch.setattr(solver, "compiled", None)
     assert np.allclose(MS3_PO(G, terminals, **options), fast, rtol=1e-7)

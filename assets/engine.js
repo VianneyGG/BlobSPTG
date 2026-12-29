@@ -189,8 +189,8 @@
   const costOf = (graph, edges) => edges.reduce((s, e) => s + graph.cost[e], 0);
 
   class Simulation {
-    constructor(graph, terminals, { alpha = 0.15, epsilon = 1e-3, sinkMode = "weighted", decay = "ageing", seed = 0 } = {}) {
-      Object.assign(this, { graph, terminals, alpha, epsilon, decay, step: 0, sink: -1, plan: null });
+    constructor(graph, terminals, { alpha = 0.15, gamma = 1.2, epsilon = 1e-3, sinkMode = "uniform", decay = "ageing", seed = 0 } = {}) {
+      Object.assign(this, { graph, terminals, alpha, gamma, epsilon, decay, step: 0, sink: -1, plan: null });
       this.random = random(seed);
       this.p = sinkProbabilities(graph, terminals, sinkMode);
       this.width = new Float64Array(graph.cost.length).fill(0.5 + this.random() / 2);
@@ -217,7 +217,7 @@
       const p = solve(this.plan, u, v, alive, g, terminals, this.sink), keep = survival(this.step, this.decay);
       let cut = false;
       for (const e of alive) {
-        width[e] = this.alpha * Math.abs(p[u[e]] - p[v[e]]) * g[e] + keep * width[e];
+        width[e] = this.alpha * (Math.abs(p[u[e]] - p[v[e]]) * g[e]) ** this.gamma + keep * width[e];
         if (width[e] < this.epsilon) { width[e] = 0; cut = true; }
       }
       this.step++;

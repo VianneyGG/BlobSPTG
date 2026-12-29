@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from blobstpg import MS3_PO, load_stein, tree_cost  # noqa: E402
 from blobstpg.solver import refine, simulate  # noqa: E402
 
-WORKERS = max(1, (os.cpu_count() or 1) - 4)
+WORKERS = int(os.environ.get("WORKERS", max(1, (os.cpu_count() or 1) - 4)))
 # Published optima of the OR-Library instances, in order.
 OPTIMA = {
     "b": [82, 83, 138, 59, 61, 122, 111, 104, 220, 86, 88, 174, 165, 235, 318, 127, 131, 218],
@@ -38,7 +38,7 @@ OPTIMA = {
 }
 B = [f"b{i}" for i in range(1, 19)]
 C = [f"c{i}" for i in range(1, 21)]
-DEFAULTS = dict(K=200, alpha=0.15, epsilon=1e-3, sink_mode="weighted", decay="ageing")
+DEFAULTS = dict(K=200, alpha=0.15, epsilon=1e-3, sink_mode="uniform", decay="ageing", gamma=1.2)
 
 
 def load(name):
@@ -61,8 +61,9 @@ def one_simulation(job):
     G, terminals = load(name)
     start = time.perf_counter()
     tree = simulate(
-        G, terminals, p["K"], p["alpha"], 1.0, 0.0, p["epsilon"], p["sink_mode"], p["decay"], False, seed
-    )
+        G, terminals, p["K"], p["alpha"], 1.0, 0.0, p["epsilon"], p["sink_mode"], p["decay"], False, seed,
+        gamma=p["gamma"],
+    )  # fmt: skip
     seconds = time.perf_counter() - start
     raw = refined = tree_cost(G, tree)
     if np.isfinite(raw):
@@ -91,6 +92,7 @@ def parameters(pool):
         alpha=[0.02, 0.05, 0.15, 0.5, 1.5],
         epsilon=[1e-4, 1e-3, 1e-2, 5e-2],
         sink_mode=["weighted", "uniform"],
+        gamma=[0.8, 1.0, 1.1, 1.2, 1.3, 1.5],
     )
     jobs = [(k, x, n, s) for k, xs in sweep.items() for x in xs for n in B for s in range(12)]
     rows = pool.map(one_simulation, [(n, s, {k: x}) for k, x, n, s in jobs], chunksize=2)
@@ -151,7 +153,7 @@ def mould(G, terminals, seconds, seed):
     """This solver, restarted until the time is up; the last simulation is allowed to finish."""
     end, best = time.perf_counter() + seconds, np.inf
     for s in np.random.SeedSequence(seed).spawn(10**4):
-        tree = simulate(G, terminals, 200, 0.15, 1.0, 0.0, 1e-3, "weighted", "ageing", True, s)
+        tree = simulate(G, terminals, 200, 0.15, 1.0, 0.0, 1e-3, "uniform", "ageing", True, s)
         best = min(best, tree_cost(G, tree))
         if time.perf_counter() > end:
             return best, False
@@ -175,7 +177,7 @@ def compare(pool):
     """Classical algorithms against this one, single-threaded. The two that restart get 2 s, the exact one 20 s."""
     jobs = [(n, m, s) for n in C[::-1] + B for m in ("mould", "local_search") for s in range(3)]
     jobs += [(n, m, 0) for n in C[::-1] + B for m in ("cutting_planes", "shortest_paths", "kou")]
-    with Pool(6, initializer=warm) as few:  # fewer processes than cores, so that they do not slow each other
+    with Pool(min(6, WORKERS), initializer=warm) as few:  # few, so that they do not slow each other
         return few.map(one_rival, jobs, chunksize=1)
 
 

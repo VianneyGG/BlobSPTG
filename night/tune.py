@@ -4,7 +4,8 @@
     python night/tune.py validate 5     # the best trials and the present defaults on graphs 60 to 89
 
 One evaluation of a graph: as many simulations as fit in the time of EQUAL simulations with the
-present defaults, timed just before on the same core; the result is the gap of the best tree.
+defaults of 23 December (``DEFAULT``, linear law), timed just before on the same core; the result is the
+gap of the best tree.
 """
 
 import os
@@ -44,7 +45,7 @@ def run(i, c, seed):
     start = time.process_time()
     tree = simulate(
         G, terminals, K, c["alpha"], 1.0, 0.0, c["epsilon"], c["sink_mode"], c["decay"], True, seed,
-        lifetime=c["lifetime"],
+        lifetime=c["lifetime"], gamma=c.get("gamma", 1.0),
     )  # fmt: skip
     return tree_cost(G, tree), time.process_time() - start
 
@@ -69,9 +70,10 @@ def make_pool():
     from multiprocessing import Queue
 
     cores = Queue()
-    for core in sorted(os.sched_getaffinity(0))[:WORKERS]:
+    mine = sorted(os.sched_getaffinity(0))[:WORKERS]
+    for core in mine:
         cores.put(core)
-    return Pool(WORKERS, pin, (cores,))
+    return Pool(len(mine), pin, (cores,))
 
 
 def suggest(trial):

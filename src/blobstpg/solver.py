@@ -125,7 +125,7 @@ def reachable(n, u, v, terminals):
 
 
 def _grow_python(
-    n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, lifetime
+    n, u, v, cost, in_best, width, terminals, sinks, first, alpha, mu, delta, epsilon, best_cost, lifetime, gamma
 ):
     """The step loop without Numba, same contract as ``compiled.grow``."""
     decay = "ageing" if lifetime > 0 else "constant"
@@ -133,7 +133,7 @@ def _grow_python(
         step = first + k
         p = pressures(n, u, v, width / cost, terminals, sink)
         flow = np.abs(p[u] - p[v]) * width / cost
-        width = np.maximum(0, alpha * flow + survival(step, mu, decay, lifetime) * width)
+        width = np.maximum(0, alpha * flow**gamma + survival(step, mu, decay, lifetime) * width)
         if cost.sum() < best_cost:
             in_best[:] = True
         width *= np.where(in_best, 1 + delta, 1 - delta)
@@ -148,8 +148,9 @@ def _grow_python(
 
 
 def simulate(
-    G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, lifetime=100, on_step=None
-):
+    G, terminals, K, alpha, mu, delta, epsilon, sink_mode, decay, polish, seed, best=None, lifetime=100, on_step=None,
+    gamma=1.2,
+):  # fmt: skip
     """One simulation. Returns the tree as a matrix of conductivities (``inf`` = no edge).
 
     ``best`` is the best tree of the previous rounds. While the living network costs more than it,
@@ -189,7 +190,7 @@ def simulate(
     for first in range(0, K, chunk):
         part = sinks[first : first + chunk]
         u, v, cost, in_best, width, ok = grow(
-            n, u, v, cost, in_best, width, terminals, part, first, alpha, mu, delta, epsilon, best_cost, ages
+            n, u, v, cost, in_best, width, terminals, part, first, alpha, mu, delta, epsilon, best_cost, ages, gamma
         )
         if not ok:
             return np.full((n, n), np.inf)
@@ -217,10 +218,10 @@ def simulate(
 
 def _best_of(batch):
     """Cheapest tree of a batch of simulations and its cost, the first one if several are equal."""
-    before, seeds, after = batch
+    before, seeds, after, gamma = batch
     best, best_cost = None, np.inf
     for seed in seeds:
-        tree = simulate(*before, seed, *after)
+        tree = simulate(*before, seed, *after, gamma=gamma)
         if best is None or tree_cost(before[0], tree) < best_cost:
             best, best_cost = tree, tree_cost(before[0], tree)
     return best, best_cost
@@ -235,9 +236,10 @@ def MS3_PO(
     mu: float = 1.0,
     delta: float = 0.2,
     epsilon: float = 1e-3,
-    sink_mode: str = "weighted",
+    sink_mode: str = "uniform",
     decay: str = "ageing",
     lifetime: float = 100,
+    gamma: float = 1.2,
     polish: bool = True,
     rounds: int = 1,
     workers: int = 1,
@@ -249,6 +251,7 @@ def MS3_PO(
     Simulations of one round are independent; each round is biased by ``delta`` towards the best
     tree of the previous ones. ``M=1`` with many rounds is the algorithm of the paper.
     ``lifetime`` sets how fast the ageing decay speeds up: the share kept is ``exp(-(step - 10) / lifetime)``.
+    A tube of flow Q widens by ``alpha * Q**gamma``. The paper uses 1; a little more favours the wide tubes.
     ``step_callback`` follows the first simulation. All ``inf`` means no tree was found.
     """
     if len(terminals) < 2:
@@ -263,10 +266,10 @@ def MS3_PO(
             seeds = round_seed.spawn(M)
             found = []
             if step_callback and r == 0:
-                tree = simulate(*before, seeds.pop(0), *after, on_step=step_callback)
+                tree = simulate(*before, seeds.pop(0), *after, on_step=step_callback, gamma=gamma)
                 found.append((tree, tree_cost(G, tree)))
             size = -(-len(seeds) // (4 * workers)) or 1  # few batches: each one carries whole matrices
-            batches = [(before, seeds[i : i + size], after) for i in range(0, len(seeds), size)]
+            batches = [(before, seeds[i : i + size], after, gamma) for i in range(0, len(seeds), size)]
             found += pool.map(_best_of, batches, chunksize=1) if pool else map(_best_of, batches)
             for tree, cost in found:
                 if cost < best_cost:

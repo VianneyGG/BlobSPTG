@@ -148,3 +148,64 @@ their best tree: 1.6 s with one process, 0.37 s with 16, same result.
 
 All of `docs/data/`, the figures, the page and the notebook were then measured again, first version and rivals
 included. The hyperparameter search was not run again; its equal-time comparison dates from round 4.
+
+## Changes to the model, 25 December 2026
+
+Six ideas from the to-do list, each an option of `MS3_PO`. The defaults give the same trees as before, bit for bit
+(80 simulations compared). Measured on a two-core cloud machine, at equal computing time (8 default simulations),
+with the method of `night/tune.py`.
+
+| Idea | Option | Outcome |
+|---|---|---|
+| Current decreasing exponentially | `current_life` | no clear effect at 50 steps or more; at 25 the tubes fall under `epsilon` and no tree is left |
+| Other reinforcement functions | `reinforcement`, `gamma` | **power law, exponent about 1.2: gap halved**; below 1, saturating and log: clearly worse |
+| Sink in any node | `terminal_share=len(terminals) / len(G)` | much worse: 3.0 % to 10.8 % |
+| Probability of a terminal sink | `terminal_share` | the closer to 1 the better; 0.9 still loses 0.8 points |
+| Bounds of the random starting width | `width_range` | no gain from 0.05 to 10 |
+| One random width per tube | `distinct_widths` | no gain; slightly worse with very wide bounds |
+
+`night/variants.py` (60 training graphs, 3 repeats, 34 lines per setting in `variants.csv`). The control, same setting
+and other draws, moves by 0.04 to 0.06 points; intervals are about 0.3 wide on each side. With the draws it was picked
+on, the setting of 23 December scores 2.09 %; with new ones, 2.32 %. Every run here uses new draws.
+Around that setting, no idea helps: its larger `alpha` and `epsilon` already cut thin tubes early.
+
+A power law above 1 favours wide tubes: a tube that carries twice the flow gains 2^1.2 = 2.3 times as much.
+
+`tune.py search2`: 400 trials with all options free. The best eight all have an exponent of 1.24 to 1.26, a constant
+current, terminal sinks only and one width for all tubes. Training: 1.37 %.
+
+Confirmation, run once (`night/confirm2.py`). `power` is the defaults with an exponent of 1.2; `joint` is a rounded
+version of the best trial of the validation; `tuned` is the setting of 23 December.
+
+| Graphs | Defaults | `tuned` | `power` | `joint` | Gain of `power`, 95 % interval |
+|---|---|---|---|---|---|
+| 120 new generated graphs | 3.57 % | 2.80 % | 1.74 % | 1.74 % | 1.50 to 2.20 points |
+| Series D, 1000 nodes, never used for quality before | 5.70 % | 7.08 % | 4.90 % | 5.72 % | -0.14 to 1.88 |
+| Series B (already seen) | 1.39 % | 1.26 % | 0.78 % | 0.81 % | 0.05 to 1.28 |
+| Series C (already seen) | 6.04 % | 6.36 % | 4.81 % | 5.03 % | -0.01 to 2.37 |
+
+By kind, on the new graphs, `power` gains 3.1 points on boards, 0.9, 1.3 and 1.4 with 1.25, 2 and 5 edges per node.
+
+## What was kept, 27 to 29 December
+
+The exponent stays as `gamma`, 1.2 by default. The other options are removed; the code and the scripts that measured
+them (`night/variants.py`, the first `night/confirm2.py`, `search2`) are in commit 8aaffda.
+
+With the exponent, drawing the sink uniformly became better than the weighted draw, which the joint search had
+missed. At equal time, 5 repeats: 1.71 % to 1.18 % on graphs 0 to 89, 1.77 % to 1.48 % on graphs 210 to 329. K = 100
+is worse, K = 400 brings nothing. With uniform sinks, on graphs 0 to 89: 1.62 % for an exponent of 1.1, 1.35 % for
+1.15, 1.25 % for 1.2, 1.24 % for 1.25, 1.32 % for 1.3 and 1.58 % for 1.4. So 1.2 stays.
+
+Final test (`night/confirm2.py`), run once, on 120 graphs no choice was made on and on series D. The exponent had
+been measured on D before, the uniform sink had not.
+
+| Graphs | Before | Exponent 1.2 | And uniform sink | Gain, 95 % interval |
+|---|---|---|---|---|
+| 330 to 449 | 3.13 % | 1.77 % | 1.39 % | 1.40 to 2.11, better on 98, worse on 9 |
+| Series D | 5.60 % | 4.90 % | 4.61 % | 0.54 to 1.49, better on 15, worse on 1 |
+
+Both are the new defaults, in Python and in the browser. With `gamma=1` and weighted sinks the trees are those of
+the version of 23 December, bit for bit. The quality tables, figures, page and notebook were measured again on a
+two-core cloud machine, rivals included; `speed`, `workers` and `original` date from 23 December on the laptop,
+since a step does not cost more with the exponent.
+Not done: every terminal as the sink within one step; dense graphs with many terminals, still 10 to 14 % above.
