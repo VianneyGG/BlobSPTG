@@ -108,6 +108,19 @@ def test_ignores_a_component_without_terminals_and_reports_split_terminals():
     assert tree_cost(G, MS3_PO(G, {0, 3}, K=20, seed=0)) == np.inf
 
 
+@pytest.mark.parametrize("terminals, wrong", [({0, -1}, "-1"), ({0, 4}, "4"), ({-2, 1, 9}, "-2, 9")])
+def test_terminals_outside_the_graph_are_refused(terminals, wrong):
+    # -1 used to stand for the last node: a tree came back, for terminals nobody asked for.
+    G = adjacency(4, [(0, 1, 1), (1, 2, 1), (2, 3, 1)])
+    with pytest.raises(ValueError, match=rf"terminals outside 0\.\.3: {wrong}$"):
+        MS3_PO(G, terminals, K=20, seed=0)
+
+
+def test_the_first_and_last_nodes_are_valid_terminals():
+    G = adjacency(4, [(0, 1, 1), (1, 2, 1), (2, 3, 1)])
+    assert edges_of(MS3_PO(G, {np.int64(0), np.int64(3)}, K=20, seed=0)) == {(0, 1), (1, 2), (2, 3)}
+
+
 def test_step_callback_follows_the_run_to_the_final_tree():
     G, terminals = load_stein(DATA / "steinb1.txt")
     steps = []
