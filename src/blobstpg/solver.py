@@ -256,6 +256,9 @@ def MS3_PO(
     """
     if len(terminals) < 2:
         raise ValueError("a Steiner tree needs at least 2 terminals")
+    outside = sorted(int(t) for t in terminals if t < 0 or t >= len(G))
+    if outside:
+        raise ValueError(f"terminals outside 0..{len(G) - 1}: {', '.join(map(str, outside))}")
     best, best_cost = np.full_like(G, np.inf), np.inf
     workers = min(workers, M, os.cpu_count() or 1)
     pool = Pool(workers) if workers > 1 else None
