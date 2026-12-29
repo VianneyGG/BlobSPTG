@@ -1,11 +1,11 @@
 """Tune the parameters at equal computing time: Optuna's TPE sampler with Hyperband pruning.
 
     python night/tune.py search 300     # training graphs 0 to 59; resumes where it stopped
-    python night/tune.py search2 300    # the same with the options of ``NEW``, in a study of its own
     python night/tune.py validate 5     # the best trials and the present defaults on graphs 60 to 89
 
 One evaluation of a graph: as many simulations as fit in the time of EQUAL simulations with the
-present defaults, timed just before on the same core; the result is the gap of the best tree.
+defaults of 23 December (``DEFAULT``, linear law), timed just before on the same core; the result is the
+gap of the best tree.
 """
 
 import os
@@ -33,7 +33,6 @@ EQUAL, BATCH, WORKERS = 8, 12, 12
 STORAGE = f"sqlite:///{HERE.parent.parent / 'tuning.db'}"
 REFERENCES = json.loads((HERE / "references.json").read_text())
 DEFAULT = dict(K=200, growth=0.0, alpha=0.15, epsilon=1e-3, lifetime=100.0, sink_mode="weighted", decay="ageing")
-NEW = ("current_life", "reinforcement", "gamma", "terminal_share", "width_range", "distinct_widths")
 GRAPHS = {}
 
 
@@ -43,13 +42,10 @@ def run(i, c, seed):
         GRAPHS[i] = tuning_graph(i)
     G, terminals = GRAPHS[i]
     K = max(10, round(c["K"] * (len(G) / 200) ** c["growth"]))
-    extra = {k: c[k] for k in NEW if k in c}
-    if extra.get("terminal_share") == "nodes":  # every node equally likely to be the sink
-        extra["terminal_share"] = len(terminals) / len(G)
     start = time.process_time()
     tree = simulate(
         G, terminals, K, c["alpha"], 1.0, 0.0, c["epsilon"], c["sink_mode"], c["decay"], True, seed,
-        lifetime=c["lifetime"], **extra,
+        lifetime=c["lifetime"], gamma=c.get("gamma", 1.0),
     )  # fmt: skip
     return tree_cost(G, tree), time.process_time() - start
 
@@ -93,26 +89,12 @@ def suggest(trial):
     )
 
 
-def suggest_new(trial):
-    """``suggest`` plus the options of ``NEW``. ``gamma`` = 1 is the linear law; the other laws lost clearly."""
-    c = suggest(trial)
-    c |= dict(reinforcement="power", gamma=trial.suggest_float("gamma", 0.9, 1.8))
-    if trial.suggest_categorical("fading", [False, True]):
-        c["current_life"] = trial.suggest_float("current_life", 20, 1000, log=True)
-    if trial.suggest_categorical("wandering", [False, True]):
-        c["terminal_share"] = trial.suggest_float("terminal_share", 0.7, 1)
-    low = trial.suggest_float("low", 0.02, 5, log=True)
-    c["width_range"] = (low, low * trial.suggest_float("spread", 1, 50, log=True))
-    c["distinct_widths"] = trial.suggest_categorical("distinct_widths", [False, True])
-    return c
-
-
-def study(name="blob"):
+def study():
     import optuna
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     return optuna.create_study(
-        study_name=name,
+        study_name="blob",
         storage=STORAGE,
         load_if_exists=True,
         sampler=optuna.samplers.TPESampler(multivariate=True, group=True, n_startup_trials=30),
@@ -120,20 +102,20 @@ def study(name="blob"):
     )
 
 
-def search(trials, minutes=30, name="blob", space=suggest, first=DEFAULT, csv="trials.csv", shift=0):
+def search(trials, minutes=30):
     import optuna
 
-    s, end = study(name), time.time() + 60 * minutes
+    s, end = study(), time.time() + 60 * minutes
     order = np.random.default_rng(0).permutation(60)
     if not s.trials:
-        s.enqueue_trial(dict(first))
+        s.enqueue_trial({k: v for k, v in DEFAULT.items()})
     with make_pool() as pool:
 
         def objective(trial):
-            c, gaps = space(trial), []
+            c, gaps = suggest(trial), []
             for rung in range(60 // BATCH):
                 batch = order[rung * BATCH : (rung + 1) * BATCH]
-                gaps += pool.map(evaluate, [(int(i), c, r + shift) for i in batch for r in range(3)], chunksize=1)
+                gaps += pool.map(evaluate, [(int(i), c, r) for i in batch for r in range(3)], chunksize=1)
                 trial.report(float(np.mean(gaps)), rung + 1)
                 if rung + 1 < 60 // BATCH and trial.should_prune():
                     raise optuna.TrialPruned
@@ -141,16 +123,11 @@ def search(trials, minutes=30, name="blob", space=suggest, first=DEFAULT, csv="t
             return float(np.mean(gaps))
 
         s.optimize(objective, n_trials=trials, timeout=end - time.time())
-    s.trials_dataframe().to_csv(HERE / csv, index=False)
+    s.trials_dataframe().to_csv(HERE / "trials.csv", index=False)
     done = [t for t in s.trials if "config" in t.user_attrs]
     for t in sorted(done, key=lambda t: t.value)[:8]:
         print(f"{t.value:.3f} %", t.number, t.params)
     print(len(s.trials), "trials")
-
-
-def search2(trials, minutes=60):
-    start = DEFAULT | dict(gamma=1.2, fading=False, wandering=False, low=0.5, spread=2.0, distinct_widths=False)
-    search(trials, minutes, "blob2", suggest_new, start, "trials2.csv", shift=50)
 
 
 def validate(count, repeats=5):
@@ -172,4 +149,4 @@ def validate(count, repeats=5):
 
 
 if __name__ == "__main__":
-    {"search": search, "search2": search2, "validate": validate}[sys.argv[1]](*map(int, sys.argv[2:]))
+    {"search": search, "validate": validate}[sys.argv[1]](*map(int, sys.argv[2:]))

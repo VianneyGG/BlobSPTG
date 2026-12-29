@@ -46,7 +46,7 @@
       <label class="field">Steps per frame <output id="speed-out"></output><input type="range" id="speed" min="1" max="10" value="1"></label>
       <label class="field">Flow feedback (α) <output id="alpha-out"></output><input type="range" id="alpha" min="0.02" max="0.6" step="0.01" value="0.15"></label>
       <label class="field">Choice of the sink
-        <select id="sink"><option value="weighted">Weighted by edge length</option><option value="uniform">Uniform</option></select></label>
+        <select id="sink"><option value="uniform">Uniform</option><option value="weighted">Weighted by edge length</option></select></label>
       <label class="field">Decay of unused tubes
         <select id="decay"><option value="ageing">Ageing: slower at first</option><option value="constant">Constant, as in the paper</option></select></label>
       <p style="font-size:14px;margin:0">Click a spot to add a node, again to make it a terminal, again to remove it. Keys: R grow, N new graph, C clear.</p>
@@ -62,7 +62,7 @@
     <li><svg viewBox="0 0 200 110" aria-hidden="true"><path d="M30 80 90 30M90 30 165 60M30 80 110 92M110 92 165 60M90 30 110 92" fill="none" stroke="#d9a900" stroke-width="7" stroke-linecap="round"/><g font-size="15" font-weight="700" fill="currentColor"><text x="2" y="66">high</text><text x="74" y="17">high</text><text x="160" y="40">zero</text></g></svg>
       <h3>Solve the pressures</h3><p>Flow is conserved at every node, as in an electrical circuit. This is one sparse linear system.</p></li>
     <li><svg viewBox="0 0 200 110" aria-hidden="true"><g stroke="#d9a900" stroke-linecap="round" fill="none"><path stroke-width="4" d="M30 80 90 30"/><path stroke-width="15" d="M90 30 165 60"/><path stroke-width="10" d="M30 80 110 92M110 92 165 60"/><path stroke-width="1.5" d="M90 30 110 92"/></g></svg>
-      <h3>Widen and wither</h3><p>A tube grows with the flow it carries, by a factor α, and loses part of its width.</p></li>
+      <h3>Widen and wither</h3><p>A tube grows with the flow Q it carries, by α Q<sup>1.2</sup>, and loses part of its width.</p></li>
     <li><svg viewBox="0 0 200 110" aria-hidden="true"><g stroke="#d9a900" stroke-linecap="round" fill="none"><path stroke-width="4" d="M30 80 90 30"/><path stroke-width="15" d="M90 30 165 60"/><path stroke-width="10" d="M30 80 110 92M110 92 165 60"/></g></svg>
       <h3>Cut</h3><p>Tubes thinner than ε disappear. After K steps, the widest tree is kept and its dead ends are pruned.</p></li>
   </ol>
@@ -72,26 +72,26 @@
 <section class="band tint">
   <h2>The mould finds good nodes, not always the cheapest edges</h2>
   <div class="pair">
-    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="assets/convergence_dark.svg"><img src="assets/convergence.svg" alt="Mean gap to the optimum against the number of simulations. The mould alone goes from 9.2% with one simulation to 2.4% with fifty; with the final step, from 3.0% to 0.8%." width="760"></picture>
+    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="assets/convergence_dark.svg"><img src="assets/convergence.svg" alt="Mean gap to the optimum against the number of simulations. The mould alone goes from 4.0% with one simulation to 0.8% with fifty; with the final step, from 2.1% to 0.3%." width="760"></picture>
     <figcaption>Mean gap to the optimum on the 18 B instances of the OR-Library, 100 simulations each.</figcaption></figure>
     <div>
-      <p>One simulation ends 9% above the optimum on average. Rebuilding the tree on the same nodes brings that to 3%, at almost no cost.</p>
-      <p>Restarting helps too: the best of 20 refined trees is 1% above the optimum.</p>
-      <p>Among the parameters, the number of steps K matters most for the refined tree, up to about 400. A cutting threshold ε as high as 0.05 also hurts. Reinforcing the best tree from one round to the next, as the paper does, made no clear difference here once the final step is on.</p>
+      <p>One simulation ends 4% above the optimum on average. Rebuilding the tree on the same nodes brings that to 2%, at almost no cost.</p>
+      <p>Restarting helps too: the best of 20 refined trees is 0.5% above the optimum.</p>
+      <p>Among the parameters, the exponent 1.2 on the flow matters most: with 1, as in the paper, one refined tree is at 3% instead of 2%. The number of steps K matters up to about 200. A cutting threshold ε as high as 0.05 also hurts. Reinforcing the best tree from one round to the next, as the paper does, made no clear difference here once the final step is on.</p>
     </div>
   </div>
 </section>
 
 <section class="band">
   <h2>Classical algorithms still win for the time they take</h2>
-  <p>All the methods below were run on the same machine, on one thread. The mould and the local search restart for 2 seconds per graph; the others run once. On the small B graphs those 2 seconds bring the mould to 0.3%, just under the shortest-path heuristic, which needs 0.01 s. On the larger C graphs it stays well behind.</p>
-  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="assets/compare_dark.svg"><img src="assets/compare.svg" alt="Mean gap on the B and C instances. Kou et al.: 3.4% and 6.0%. Shortest paths: 0.5% and 1.6%. Mould: 0.3% and 4.2%. Local search: 0% and 0.4%." width="960"></picture>
+  <p>All the methods below were run on the same machine, on one thread. The mould and the local search restart for 2 seconds per graph; the others run once. On the small B graphs those 2 seconds bring the mould to 0.04%, under the 0.5% of the shortest-path heuristic, which needs 0.01 s. On the larger C graphs it stays well behind.</p>
+  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="assets/compare_dark.svg"><img src="assets/compare.svg" alt="Mean gap on the B and C instances. Kou et al.: 3.4% and 6.0%. Shortest paths: 0.5% and 1.6%. Mould: 0.04% and 2.9%. Local search: 0% and 0.4%." width="960"></picture>
   <figcaption>Mean gap to the published optimum. Restarting methods: three repeats per graph.</figcaption></figure>
   <div class="scroll"><table>
     <thead><tr><th>Method</th><th>Idea</th><th class="n">B, time</th><th class="n">C, time</th></tr></thead>
     <tbody>
       <tr><td>Kou, Markowsky, Berman (1981)</td><td>Spanning tree on the distances between terminals; never worse than twice the optimum</td><td class="n">0.004 s</td><td class="n">0.3 s</td></tr>
-      <tr><td>Takahashi, Matsuyama (1980)</td><td>Join the nearest terminal by a shortest path, repeat; one try from each terminal</td><td class="n">0.01 s</td><td class="n">0.3 s</td></tr>
+      <tr><td>Takahashi, Matsuyama (1980)</td><td>Join the nearest terminal by a shortest path, repeat; one try from each terminal</td><td class="n">0.01 s</td><td class="n">0.2 s</td></tr>
       <tr><td>Mould, this project</td><td>Flow, feedback, final rebuild</td><td class="n">2 s</td><td class="n">2 s</td></tr>
       <tr><td>Local search, restarted</td><td>Add or remove one node at a time while the tree gets cheaper</td><td class="n">2 s</td><td class="n">2 s</td></tr>
       <tr><td>Directed cuts (exact)</td><td>Linear program; proves the optimum on all 18 B graphs and 16 of the 20 C graphs within about 20 s</td><td class="n">0.2 s</td><td class="n">8 s</td></tr>
@@ -101,7 +101,7 @@
       <p>The heuristic of <a href="https://arxiv.org/abs/1412.2787">Pajor, Uchoa and Werneck</a> (2014, published in 2017) reports the optimum on every B graph in 0.004 s on average and on every C graph in 0.05 s. It combines fast local searches with restarts.</p>
       <p>On the exact side, SCIP-Jack with the reductions of <a href="https://doi.org/10.1007/s10107-021-01757-5">Rehfeldt and Koch</a> (2021, in print 2023) reports beating the previous best solvers on many benchmark sets. These are the authors' figures, from other machines; neither program was run here.</p></div>
     <div><h3>Where the mould falls behind</h3>
-      <p>Dense graphs with many terminals. With 12,500 edges and 83 to 250 terminals, the best of 10 simulations is still 11 to 14% above the optimum. With 5 terminals it finds the optimum on three graphs out of four.</p>
+      <p>Dense graphs with many terminals. With 12,500 edges and 83 to 250 terminals, the best of 10 simulations is still 10 to 14% above the optimum. With 5 terminals it finds the optimum on three graphs out of four.</p>
       <p>Its interest is elsewhere: simple physical rules, with no notion of a tree, get close to the answer of a hard problem.</p></div>
   </div>
 </section>
@@ -116,7 +116,7 @@
         <li><b>No learning.</b> The best tree of a round was never passed to the next one.</li>
         <li><b>M ignored</b> by the single-process solver.</li>
       </ul>
-      <p>On the B graphs, one simulation of 200 steps was 16.9% above the optimum. In the rewritten solver, without the leak, it is 9.2%, and 2.9% with the final step.</p>
+      <p>On the B graphs, one simulation of 200 steps was 16.9% above the optimum. Without the leak it fell to 9.2%. With uniform sinks and the exponent 1.2 it is 4.1%, and 2.1% with the final step.</p>
       <p>A step is also 69 to 184 times faster, depending on the graph: edge lists instead of dense matrices, a compiled loop, and a linear solver that reuses its work from one step to the next.</p>
     </div>
     <figure style="margin-top:0"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/speed_dark.svg"><img src="assets/speed.svg" alt="Milliseconds per step against the number of edges, on log scales. First version: 1.1 ms at 63 edges to 26 ms at 12,500. This version: 0.02 ms to 0.23 ms on the same graphs." width="760"></picture>

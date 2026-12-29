@@ -186,7 +186,26 @@ version of the best trial of the validation; `tuned` is the setting of 23 Decemb
 
 By kind, on the new graphs, `power` gains 3.1 points on boards, 0.9, 1.3 and 1.4 with 1.25, 2 and 5 edges per node.
 
-Decision: `power` is the setting to use; the joint search adds nothing to it. The defaults are not changed, because
-every figure in `docs/data/` was measured with them.
-Not done: other sink rules, such as every terminal in turn within one step; the browser engine; dense graphs with
-many terminals (d18, d19, c18, c19), still 11 to 18 % above the optimum.
+## What was kept, 27 to 29 December
+
+The exponent stays as `gamma`, 1.2 by default. The other options are removed; the code and the scripts that measured
+them (`night/variants.py`, the first `night/confirm2.py`, `search2`) are in commit 8aaffda.
+
+With the exponent, drawing the sink uniformly became better than the weighted draw, which the joint search had
+missed. At equal time, 5 repeats: 1.71 % to 1.18 % on graphs 0 to 89, 1.77 % to 1.48 % on graphs 210 to 329. K = 100
+is worse, K = 400 brings nothing. With uniform sinks, on graphs 0 to 89: 1.62 % for an exponent of 1.1, 1.35 % for
+1.15, 1.25 % for 1.2, 1.24 % for 1.25, 1.32 % for 1.3 and 1.58 % for 1.4. So 1.2 stays.
+
+Final test (`night/confirm2.py`), run once, on 120 graphs no choice was made on and on series D. The exponent had
+been measured on D before, the uniform sink had not.
+
+| Graphs | Before | Exponent 1.2 | And uniform sink | Gain, 95 % interval |
+|---|---|---|---|---|
+| 330 to 449 | 3.13 % | 1.77 % | 1.39 % | 1.40 to 2.11, better on 98, worse on 9 |
+| Series D | 5.60 % | 4.90 % | 4.61 % | 0.54 to 1.49, better on 15, worse on 1 |
+
+Both are the new defaults, in Python and in the browser. With `gamma=1` and weighted sinks the trees are those of
+the version of 23 December, bit for bit. The quality tables, figures, page and notebook were measured again on a
+two-core cloud machine, rivals included; `speed`, `workers` and `original` date from 23 December on the laptop,
+since a step does not cost more with the exponent.
+Not done: every terminal as the sink within one step; dense graphs with many terminals, still 10 to 14 % above.
